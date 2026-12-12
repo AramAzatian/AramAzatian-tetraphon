@@ -218,6 +218,8 @@ static void testVoices()
     { Run r; json p = pat (sound ("fmtone"), {}); json lk = json::array(); for (int t = 0; t < 16; ++t) lk.push_back (t == 1 ? 2 : 0); p["vc"] = { {"lock", lk} }; p["kit"]["tr"].push_back (sound ("fmtone")); r.load (0, p); for (int i = 0; i < 8; ++i) r.e->liveNote (1, 50 + i, 100, true); r.render (0.1); CHECK (r.e->activeVoiceCount() == 2, "locked voices limit track (got %d)", r.e->activeVoiceCount()); }
     // preview (track -1)
     { Run r; r.e->liveNote (-1, 60, 100, true); r.render (0.3); CHECK (r.rms() > 1e-4, "preview sound plays"); }
+    { auto zc = [] (int oct, int note) { Run r; json s = sound ("fmtone"); s["su"] = { {"oct", oct} }; r.load (0, pat (s, {})); r.e->liveNote (0, note, 100, true); r.render (0.5, 256, true); int c = 0; for (size_t i = 4800; i + 1 < r.L.size(); ++i) if ((r.L[i] < 0) != (r.L[i + 1] < 0)) ++c; return c; };
+      const int a = zc (0, 60), b = zc (1, 60), c = zc (0, 72); CHECK (std::abs (b - c) <= c / 20 + 2 && b > a * 3 / 2, "TRACK SETUP OCTAVE applies to live play (zc %d / %d / %d)", a, b, c); }
 }
 
 static void testMidi()

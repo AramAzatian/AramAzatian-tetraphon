@@ -166,19 +166,33 @@ function kbNoteFor(i) {
   if (mode === 0 && !sc.includes(pc % 12)) return null;
   return base + semi;
 }
+// KEYBOARD SETUP chord modes (8.5.2): CHORD ROOT, CHORD CENTER (voiced around the center position),
+// CHORD SPREAD (center voicing, every second note an octave up), CHORD MEMORY (16 learned chords per pattern)
 function chordFor(n) {
-  const mode = J.pers.kbFold || 0; if (mode < 2 || mode > 4) return [n];
+  const mode = J.pers.kbFold || 0; if (mode < 2 || mode > 4 || n == null) return n == null ? [] : [n];
   const sc = scaleNotes(), root = J.pers.kbRoot || 0;
   let notes;
-  if (sc.length === 12) { const ch = PJ.chords[J.pers.chordShape % PJ.chords.length]; notes = ch[1].map(x => n + x); }
+  if (sc.length === 12) { const ch = PJ.chords[(J.pers.chordShape || 0) % PJ.chords.length]; notes = ch[1].map(x => n + x); }
   else {
-    const sh = PJ.shapes[J.pers.chordShape % PJ.shapes.length][1], pc = ((n - root) % 12 + 12) % 12;
+    const sh = PJ.shapes[(J.pers.chordShape || 0) % PJ.shapes.length][1], pc = ((n - root) % 12 + 12) % 12;
     let deg = sc.indexOf(pc); if (deg < 0) deg = 0;
     notes = sh.map(x => { const d = deg + x; return n - sc[deg] + sc[d % sc.length] + 12 * Math.floor(d / sc.length); });
   }
-  if (mode === 4) notes = notes.map((x, i) => i % 2 ? x + 12 : x);
-  if (J.pers.bassOct) notes = [notes[0] - 12 * J.pers.bassOct, ...(notes.length > 3 ? notes.slice(1) : notes)];
+  const rootNote = notes[0];
+  if (mode >= 3) {   // fold every chord tone into the octave around the center position
+    const c = kbCenter();
+    notes = notes.map(x => { while (x < c - 6) x += 12; while (x >= c + 6) x -= 12; return x; }).sort((a, b) => a - b);
+    if (mode === 4) notes = notes.map((x, i) => i % 2 ? x + 12 : x);
+  }
+  S.lastChord = notes.slice();
+  if (J.pers.bassOct) { const b = rootNote - 12 * J.pers.bassOct - (mode >= 3 ? 0 : 0); notes = notes.length > 3 ? [b, ...notes.filter(x => x % 12 !== rootNote % 12)] : [b, ...notes]; }
   return notes;
+}
+function kbCenter() { return J.pers.kbCenter ?? (60 + 12 * S.kbOct); }
+// notes played by TRIG key i in KEYBOARD mode (null: key not playable)
+function kbNotes(i) {
+  if ((J.pers.kbFold || 0) === 5) { const c = (pat().chords || [])[i]; return c && c.length ? c.map(x => clamp(x + 12 * S.kbOct, 0, 127)) : null; }
+  const n = kbNoteFor(i); return n == null ? null : chordFor(n);
 }
 
 // ---------------------------------------------------------------- sequencer editing
@@ -391,7 +405,7 @@ function keyDown(k) {
     case 'play': if (S.rec === 'live') { S.rec = null; engineSend({ t: 'rec', on: 0 }); return; } return play();
     case 'stop': return stop();
     case 'rec': S.recUsed = false; return;
-    case 'kb': S.kb = !S.kb; return;
+    case 'kb': S.kbUsed = false; S.kbWas = S.kb; S.kb = true; return;   // leaves on release unless used for a combo
     case 'preset': return openPresetMenu(); case 'settings': return openSettings(); case 'voice': return openVoice(); case 'tempo': return openTempo();
     case 'note': if ((J.pers.nedit || 0) === 1 && !S.rec && !S.held.has('rec')) return pop('NOTE EDIT: HOLD REC'); return openNoteEdit(); case 'arp': return openArp();
     case 'trk': S.trkUsed = false; S.trkSnap = null; return;
@@ -402,7 +416,13 @@ function keyDown(k) {
     case 'no': return;
     case 'left': case 'right': if (S.playing) { engineSend({ t: 'nudge', f: k === 'left' ? .9 : 1.1 }); } else if (S.rec === 'step') S.stepPos = clamp(S.stepPos + (k === 'left' ? -1 : 1), 0, trackLen() - 1); return;
     case 'up': case 'down': if (S.kb && !J.pers.udNav) { S.kbOct = clamp(S.kbOct + (k === 'up' ? 1 : -1), -5, 4); pop('OCTAVE ' + S.kbOct); } else if (S.trigMode === 3) { S.poolPage = clamp(S.poolPage + (k === 'up' ? -1 : 1), 0, 7); pop('POOL ' + (S.poolPage * 16 + 1) + '-' + (S.poolPage * 16 + 16)); } return;
-    case 'plus': case 'minus': if (S.kb) { S.kbOct = clamp(S.kbOct + (k === 'plus' ? 1 : -1), -5, 4); pop('OCTAVE ' + (S.kbOct > 0 ? '+' : '') + S.kbOct); } return;
+    case 'plus': case 'minus': if (S.kb && (J.pers.kbFold === 3 || J.pers.kbFold === 4)) {
+      const d = k === 'plus' ? 1 : -1, c = kbCenter();
+      if (S.held.has('kb')) J.pers.kbCenter = clamp(c + d, 24, 108);
+      else { const L = (S.lastChord || []).map(x => x - c).filter(x => d > 0 ? x > 0 : x < 0).sort((a, b) => d > 0 ? a - b : b - a); J.pers.kbCenter = clamp(c + (L.length ? L[0] : 4 * d), 24, 108); }
+      S.kbUsed = true; save(); return pop('CENTER ' + noteName(J.pers.kbCenter));
+    }
+    if (S.kb) { S.kbOct = clamp(S.kbOct + (k === 'plus' ? 1 : -1), -5, 4); pop('OCTAVE ' + (S.kbOct > 0 ? '+' : '') + S.kbOct); } return;
   }
   if (/^pg_/.test(k)) {
     const g = k.slice(3);
@@ -417,6 +437,7 @@ function keyUp(k) {
   if (/^t\d+$/.test(k)) return trigUp(+k.slice(1));
   if (/^pg_/.test(k)) S.showAll = false;
   if (k === 'rec' && !S.recUsed) { S.rec = S.rec ? null : 'grid'; if (!S.rec) engineSend({ t: 'rec', on: 0 }); S.heldTrigs = []; }
+  if (k === 'kb' && S.kbWas && !S.kbUsed && !S.func) S.kb = false;
   if (k === 'ptn' && S.ptrPend != null) { pat().kit.ptr = S.ptrPend; S.ptrPend = null; syncPattern(); pop('PATTERN TRANSPOSE ' + pat().kit.ptr); }
   if (k === 'ptn' && S.ptnBuf.length) { if (S.ptnBuf.length === 1) selectPattern(S.ptnBuf[0]); else setChain(S.ptnBuf); S.ptnBuf = []; }
   if (k === 'page') {
@@ -450,7 +471,7 @@ function trigDown(i) {
   }
   if (S.rec === 'step') {
     const si = S.stepPage * 16 + i;
-    if (S.kb && S.trigMode === 0) { const n = kbNoteFor(i); if (n == null) return; chordFor(n).forEach(x => { recordNote(S.trk, S.stepPos, 0, x, 100); liveOn(S.trk, x, 100); }); S.kbDown.add(i); syncPattern(); return; }
+    if (S.kb && S.trigMode === 0) { const ns = kbNotes(i); if (!ns) return; (S.kbStep = S.kbStep || {})[i] = ns; ns.forEach(x => { recordNote(S.trk, S.stepPos, 0, x, 100); liveOn(S.trk, x, 100); }); S.kbDown.add(i); syncPattern(); return; }
     if (S.func) { toggleTrig(si, false); return; }
     S.stepPos = si; S.heldTrigs = [si]; return;
   }
@@ -465,7 +486,7 @@ function trigUp(i) {
     return;
   }
   if (S.rec === 'step') {
-    if (S.kb && S.kbDown.has(i)) { S.kbDown.delete(i); const n = kbNoteFor(i); chordFor(n).forEach(x => liveOff(S.trk, x)); if (!S.kbDown.size) S.stepPos = (S.stepPos + 1) % trackLen(); return; }
+    if (S.kb && S.kbDown.has(i)) { S.kbDown.delete(i); ((S.kbStep || {})[i] || []).forEach(x => liveOff(S.trk, x)); if (!S.kbDown.size) S.stepPos = (S.stepPos + 1) % trackLen(); return; }
     S.heldTrigs = S.heldTrigs.filter(x => x !== S.stepPage * 16 + i); return;
   }
   playTrigKey(i, false);
@@ -474,7 +495,7 @@ const liveHeld = {};
 function playTrigKey(i, on) {
   if (on) {
     let t = S.trk, notes, vel = 100, extra = {};
-    if (S.kb && S.trigMode === 0) { const n = kbNoteFor(i); if (n == null) return; notes = chordFor(n); S.kbDown.add(i); }
+    if (S.kb && S.trigMode === 0) { notes = kbNotes(i); if (!notes) return; S.kbDown.add(i); }
     else if (S.trigMode === 1) { notes = [trackNote(t)]; vel = i === 15 ? 127 : (i + 1) * 8; }
     else if (S.trigMode === 2) { notes = [trackNote(t)]; extra.rr = i; }
     else if (S.trigMode === 3) { notes = [trackNote(t)]; extra.pool = S.poolPage * 16 + i; if (!J.pool[extra.pool]) return; }

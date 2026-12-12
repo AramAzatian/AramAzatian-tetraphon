@@ -91,10 +91,38 @@ button,input{font:inherit;color:inherit}
 #nameBox{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:40;background:#1b1c20;border:1px solid #3a3d44;border-radius:12px;padding:14px;display:none;box-shadow:0 20px 50px #000c;min-width:300px}
 #nameBox.on{display:block}#nameBox input{width:100%;background:#000;border:1px solid #444;border-radius:6px;color:#fff;padding:8px;font:600 18px 'IBM Plex Mono',monospace;text-transform:uppercase;margin:8px 0}
 #nameBox button{background:#26282d;border:1px solid #3a3d44;border-radius:7px;padding:6px 14px;cursor:pointer;margin-right:6px}
+
+/* splash (boot screen) */
+#splash{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:radial-gradient(80% 70% at 50% 45%,#16171a 0%,#0a0a0b 70%);transition:opacity .6s ease,visibility .6s}
+#splash.off{opacity:0;visibility:hidden;pointer-events:none}
+#splash svg{width:132px;height:132px;overflow:visible}
+#splash .ring{fill:none;stroke:#00bfb2;stroke-width:5;stroke-dasharray:190;stroke-dashoffset:190;animation:tpRing .9s cubic-bezier(.3,.7,.2,1) forwards}
+#splash .ring.r0{stroke:#ff3b30}#splash .ring.r1{animation-delay:.12s}#splash .ring.r2{animation-delay:.24s}#splash .ring.r3{animation-delay:.36s}
+#splash .link{stroke:#00a99d;stroke-width:4;opacity:0;animation:tpFade .4s ease .7s forwards}
+#splash .dot{opacity:0;transform-box:fill-box;transform-origin:center;animation:tpDot .35s ease-out forwards}
+#splash .name{font:700 30px/1 "IBM Plex Sans Condensed",sans-serif;letter-spacing:.42em;color:#ececec;opacity:0;animation:tpName .7s ease .55s forwards;padding-left:.42em}
+#splash .sub{font:400 12px/1 "IBM Plex Mono",monospace;letter-spacing:.2em;color:#4fd1c5;opacity:0;animation:tpFade .5s ease .9s forwards}
+#splash .bar{width:180px;height:2px;background:#222;border-radius:2px;overflow:hidden}#splash .bar i{display:block;height:100%;width:0;background:#ff3b30;animation:tpBar 1.5s ease-in-out forwards}
+@keyframes tpRing{to{stroke-dashoffset:0}}@keyframes tpFade{to{opacity:1}}@keyframes tpDot{0%{opacity:0;transform:scale(.2)}100%{opacity:1;transform:scale(1)}}
+@keyframes tpName{0%{opacity:0;letter-spacing:.7em;filter:blur(4px)}100%{opacity:1;letter-spacing:.42em;filter:blur(0)}}@keyframes tpBar{to{width:100%}}
+/* skin chooser (long press on the logo) */
+#skinPop .board{width:min(560px,92vw);height:auto;max-height:none}#skinPop .skins{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:18px}
+#skinPop button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;font:600 12px "IBM Plex Sans Condensed",sans-serif;letter-spacing:.12em;color:#ccc}
+#skinPop button i{width:100%;aspect-ratio:1.6;border-radius:8px;box-shadow:inset 0 0 0 1px #ffffff22,0 4px 10px #0008;position:relative}
+#skinPop button i:after{content:"";position:absolute;left:14%;right:14%;top:30%;height:22%;border-radius:3px;background:#050505;box-shadow:inset 0 0 0 1px #333}
+#skinPop button.sel i{box-shadow:0 0 0 3px #ff3b30,0 4px 10px #0008}
+.logo{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.logo.press{opacity:.6;transition:opacity .5s}
 </style>
 </head>
 <body>
 <div class="wrap"><div class="stage" id="stage"><div class="dev" id="dev"></div></div></div>
+<div id="splash"><svg viewBox="0 0 132 132" aria-hidden="true">
+<line class="link" x1="34" y1="34" x2="98" y2="34"/><line class="link" x1="34" y1="34" x2="34" y2="98"/><line class="link" x1="98" y1="34" x2="98" y2="98"/><line class="link" x1="34" y1="98" x2="98" y2="98"/>
+<circle class="ring r0" cx="34" cy="34" r="24"/><circle class="ring r1" cx="98" cy="34" r="24"/><circle class="ring r2" cx="34" cy="98" r="24"/><circle class="ring r3" cx="98" cy="98" r="24"/>
+<circle class="dot" cx="34" cy="34" r="7" fill="#ff3b30" style="animation-delay:.5s"/><circle class="dot" cx="98" cy="34" r="7" fill="#00bfb2" style="animation-delay:.6s"/><circle class="dot" cx="34" cy="98" r="7" fill="#00bfb2" style="animation-delay:.7s"/><circle class="dot" cx="98" cy="98" r="7" fill="#e6c63c" style="animation-delay:.8s"/></svg>
+<div class="name">TETRAPHON</div><div class="sub">FM · WAVETONE · SWARMER · 16 TRACKS</div><div class="bar"><i></i></div></div>
+<div class="gpop" id="skinPop"><section class="board" role="dialog" aria-label="Skin"><div class="bh"><h2>Скин панели</h2><span class="sp"></span><button id="skClose" aria-label="Закрыть">✕</button></div><div class="skins" id="skins"></div></section></div>
 <div id="audioHint">Нажмите, чтобы включить звук</div>
 <div id="nameBox"><div id="nameTitle">NAME</div><input id="nameInp" maxlength="15" spellcheck="false" autocomplete="off"><button id="nameOk">YES</button><button id="nameNo">NO</button></div>
 
@@ -125,6 +153,29 @@ button,input{font:inherit;color:inherit}
 <tr><td>PRESET/KIT</td><td>PERFORM KIT</td></tr><tr><td>SETTINGS</td><td>сохранить проект</td></tr><tr><td>VOICE SETUP</td><td>унисон вкл/выкл</td></tr><tr><td>TEMPO</td><td>tap tempo</td></tr>
 <tr><td>YES / NO</td><td>временное сохранение / перезагрузка паттерна</td></tr><tr><td>TRIG / SYN / FLTR</td><td>QUANTIZE / MACHINE / SETUP</td></tr><tr><td>AMP / FX / MOD</td><td>евклидов секвенсор / Send FX / Mixer</td></tr>
 <tr><td>TRK</td><td>MUTE (повторно быстро — PATTERN MUTE)</td></tr><tr><td>PTN / SONG</td><td>выбор банка / редактор песни</td></tr><tr><td>PAGE</td><td>PAGE SETUP (длина, скорость, PER TRACK)</td></tr><tr><td>KEYBOARD / ARP</td><td>KEYBOARD SETUP / арп вкл-выкл</td></tr><tr><td>▲ ▼</td><td>TRIG MODE: TRACKS, VELOCITIES, RETRIGS, PRESET POOL</td></tr><tr><td>TRIG 1–16</td><td>быстрый мьют</td></tr></table>
+<h2>Логотип</h2>
+<p>Двойной тап по надписи TETRAPHON открывает это руководство, долгое нажатие открывает выбор скина панели (то же, что SETTINGS → PERSONALIZE → SKIN).</p>
+<h2>Режимы игры</h2>
+<table><tr><th>Режим</th><th>Как</th></tr>
+<tr><td>KEYBOARD</td><td><kbd>KEYBOARD</kbd>: TRIG-кнопки играют ноты активного трека в ладу; ▲▼ или <kbd>+</kbd>/<kbd>−</kbd> меняют октаву (U/D KEY MODE). <kbd>FUNC</kbd>+<kbd>KEYBOARD</kbd>: лад, тоника, FOLD, аккорды.</td></tr>
+<tr><td>TRIG MODE</td><td><kbd>FUNC</kbd>+▲/▼: TRACKS (каждая кнопка — свой трек), VELOCITIES (16 уровней), RETRIGS (кнопка держит ретриг со своей скоростью), PRESET POOL.</td></tr>
+<tr><td>MUTE</td><td><kbd>FUNC</kbd>+<kbd>TRK</kbd> — глобальные мьюты, повторно — мьюты паттерна; <kbd>FUNC</kbd>+<kbd>TRIG</kbd> — быстрый мьют.</td></tr>
+<tr><td>FILL</td><td>Держать <kbd>PAGE</kbd>; <kbd>PAGE</kbd>+<kbd>YES</kbd> — зафиксировать до следующего нажатия.</td></tr>
+<tr><td>PERFORM KIT</td><td><kbd>FUNC</kbd>+<kbd>PRESET/KIT</kbd>: правки кита не сохраняются в паттерн; <kbd>PRESET/KIT</kbd>+<kbd>NO</kbd> — вернуть кит, +<kbd>YES</kbd> — сохранить кит.</td></tr>
+<tr><td>SONG</td><td><kbd>SONG</kbd>+<kbd>TRIG</kbd> — выбрать песню; <kbd>FUNC</kbd>+<kbd>SONG</kbd> — редактор строк (паттерн, повторы, длина, темп, мьюты); <kbd>SONG</kbd>+◀ — зациклить строку.</td></tr>
+</table>
+<h2>Звук и пресеты</h2>
+<table><tr><th>Что</th><th>Как</th></tr>
+<tr><td>Машина и фильтр</td><td><kbd>FUNC</kbd>+<kbd>SYN</kbd>: FM TONE, FM DRUM, WAVETONE, SWARMER, MIDI; тип фильтра — там же.</td></tr>
+<tr><td>Пресеты</td><td><kbd>PRESET/KIT</kbd>: загрузка, сохранение, менеджер, пул (128 пресетов проекта для preset-локов). Триг + <kbd>PRESET/KIT</kbd> в GRID — сохранить звук трига.</td></tr>
+<tr><td>Голоса</td><td><kbd>VOICE SETUP</kbd>: 16 голосов, кража голосов (STEAL), повторное использование, закрепление за треком, унисон.</td></tr>
+<tr><td>Транспонирование</td><td><kbd>TRK</kbd>+<kbd>+</kbd>/<kbd>−</kbd> — трек, <kbd>PTN</kbd>+<kbd>+</kbd>/<kbd>−</kbd> — паттерн (при отпускании PTN, треки — в SETUP → PATTERN TRANSPOSE CONF); с <kbd>FUNC</kbd> — по октавам.</td></tr>
+<tr><td>CONTROL ALL</td><td>Держать <kbd>TRK</kbd> и крутить ручку — все треки из CONTROL ALL CONFIG; <kbd>NO</kbd> до отпускания — откат.</td></tr>
+</table>
+<h2>MIDI</h2>
+<p>SETTINGS → MIDI CONFIG. SYNC: приём/отправка клока и транспорта, смена паттерна программ-ченджем. PORT CONFIG: вход/выход, канал вывода (AUTO или трека), CC или NRPN, куда идут ручки, TRIG-кнопки и мьюты (INT / INT+EXT / EXT). CHANNELS: каналы треков, FX CONTROL, AUTO. Все параметры управляются CC и NRPN по таблице приложения C руководства. В плагине MIDI и темп идут от хоста.</p>
+<h2>Настройки</h2>
+<p>SETTINGS: проект, песня, паттерн, MIDI, SYSEX DUMP (бэкап проекта, паттерна, пресета в файл), маршрутизация, PERSONALIZE (яркость, подсветка, REMEMBER SUBPAGE, NOTE PARAM, OVERDUB, PARAM LIVE REC, TRK SELECT, NOTE PREVIEW, доступ к NOTE EDIT, скин), SYSTEM (MASTER TUNE, форматирование библиотеки, TEST MODE, EMPTY / FACTORY RESET). Удерживать <kbd>SETTINGS</kbd> + <kbd>TRIG 1–3</kbd> — яркость, + <kbd>TRIG 9</kbd> — подсветка.</p>
 <h2>Клавиатура компьютера</h2>
 <p>Пробел — старт/стоп, Shift — FUNC, Enter — YES, Esc — NO, стрелки, R — REC, K — KEYBOARD, P — PAGE, T — TRK, N — NOTE EDIT, A — ARP, 1–0 и Q W E Y U I — TRIG 1–16, = / − — плюс/минус.</p>
 </div></section></div>

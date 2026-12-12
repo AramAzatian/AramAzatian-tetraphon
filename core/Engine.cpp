@@ -787,11 +787,12 @@ void Engine::liveNote (int track, int note, int vel, bool on, const Lock* lk, in
         }
     }
     const Sound& snd = soundFor (track, pool);
+    const int pn = std::max (0, std::min (127, note + snd.su.oct * 12));   // TRACK SETUP OCTAVE (9.6.2) also for live play
     if (track >= 0 && snd.arp.mode > 0 && snd.mach != M_MIDI)
     {
         auto& st = ts[track];
-        if (on) { if (st.nheld < 16) st.held[st.nheld++] = { note, vel, INT64_MAX, 0 }; if (! st.arpRun) { st.arpRun = true; st.arpNext = (double) now; st.arpStep = st.arpIdx = st.arpOct = 0; } }
-        else { int w = 0; for (int i = 0; i < st.nheld; ++i) if (st.held[i].note != note) st.held[w++] = st.held[i]; st.nheld = w; }
+        if (on) { if (st.nheld < 16) st.held[st.nheld++] = { pn, vel, INT64_MAX, 0 }; if (! st.arpRun) { st.arpRun = true; st.arpNext = (double) now; st.arpStep = st.arpIdx = st.arpOct = 0; } }
+        else { int w = 0; for (int i = 0; i < st.nheld; ++i) if (st.held[i].note != pn) st.held[w++] = st.held[i]; st.nheld = w; }
         return;
     }
     if (on)
@@ -801,7 +802,7 @@ void Engine::liveNote (int track, int note, int vel, bool on, const Lock* lk, in
         Lock L[48]; int n = 0; for (int i = 0; i < nlk && n < 48; ++i) if (lk[i].p >= SOUND_FIRST) L[n++] = lk[i];
         uint8_t flags = F_LFOT | F_FLTT;
         if (track >= 0) { const Pattern& P = *pats[cur]; if (P.tr[track].trig[P_port] > 0.5f) flags |= F_PORT; for (int i = 0; i < nlk; ++i) if (lk[i].p == P_port && lk[i].v > 0.5f) flags |= F_PORT; }
-        triggerNote (track, note, vel, -1.0, L, n, pool, flags, s, false);
+        triggerNote (track, pn, vel, -1.0, L, n, pool, flags, s, false);
     }
     else
     {
@@ -822,8 +823,9 @@ void Engine::liveNote (int track, int note, int vel, bool on, const Lock* lk, in
                 if (voices[v].active && voices[v].track == track && voiceSerial[v] == s)
                 {
                     voiceSerial[v] = 0x80000000u | (uint32_t) ((track + 1) << 8) | (uint32_t) nn;
-                    voices[v].note = nn; voices[v].pitchTarget = (float) nn;
-                    if (snd.su.play == 3) { voices[v].glideRate = 12.f / 0.03f; voices[v].gliding = true; } else voices[v].pitch = (float) nn;
+                    const int pnn = std::max (0, std::min (127, nn + snd.su.oct * 12));
+                    voices[v].note = pnn; voices[v].pitchTarget = (float) pnn;
+                    if (snd.su.play == 3) { voices[v].glideRate = 12.f / 0.03f; voices[v].gliding = true; } else voices[v].pitch = (float) pnn;
                 }
             return;
         }

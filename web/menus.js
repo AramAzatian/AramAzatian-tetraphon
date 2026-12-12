@@ -498,12 +498,50 @@ function openKbSetup() {
     kv('ROOT', 0, 11, () => p.kbRoot || 0, v => { p.kbRoot = v; save(); }, v => NOTE_N[v]),
     kv('SCALE', 0, PJ.scales.length - 1, () => p.kbScale || 0, v => { p.kbScale = v; save(); }, v => PJ.scales[v][0].slice(0, 9)),
     kv('SHAPE', 0, 7, () => p.chordShape || 0, v => { p.chordShape = v; save(); }, v => (scaleNotes().length === 12 ? PJ.chords[v % PJ.chords.length][0] : PJ.shapes[v % PJ.shapes.length][0])),
-    kv('BASS', 0, 3, () => p.bassOct || 0, v => { p.bassOct = v; save(); }, v => v ? '-' + v : 'OFF'), null, null, null
+    kv('BASS', 0, 3, () => p.bassOct || 0, v => { p.bassOct = v; save(); }, v => v ? '-' + v : 'OFF'),
+    (p.kbFold === 3 || p.kbFold === 4) ? kv('CENTER', 24, 108, () => kbCenter(), v => { p.kbCenter = v; save(); }, noteName) : null, null, null
   ], {
     extra: () => { for (let i = 0; i < 16; i++) { const n = kbNoteFor(i), x = 8 + i * 15, y = 130; if (n == null) { sc.fillStyle = '#333'; sc.fillRect(x, y, 12, 10); } else { inv(x, y, 12, 10); txt(NOTE_N[n % 12], x + 6, y + 8, 6, 'center', '#000', 700); } } },
-    keyx: k => { if (k === 'up' || k === 'plus' || k === 'down' || k === 'minus') { S.kbOct = clamp(S.kbOct + (k === 'up' || k === 'plus' ? 1 : -1), -5, 4); pop('OCTAVE ' + S.kbOct); return true; } }
+    keyx: k => {
+      if (k === 'up' || k === 'plus' || k === 'down' || k === 'minus') { S.kbOct = clamp(S.kbOct + (k === 'up' || k === 'plus' ? 1 : -1), -5, 4); pop('OCTAVE ' + S.kbOct); return true; }
+      if (k === 'yes' && S.func) { openChordLearn(); return true; }                     // CHORD MEMORY LEARN
+      if (/^t\d+$/.test(k) && +k.slice(1) < 8) { p.chordShape = +k.slice(1); save(); pop('SHAPE ' + (scaleNotes().length === 12 ? PJ.chords[p.chordShape][0] : PJ.shapes[p.chordShape][0])); return true; }
+    }
   }));
 }
+// CHORD MEMORY LEARN (8.5.2): play a chord on the TRIG keys (or MIDI), YES, pick a slot with a TRIG key, YES
+function openChordLearn() {
+  const st = { notes: [], stage: 0, slot: 0 };
+  const P = () => { const x = pat(); if (!x.chords) x.chords = Array(16).fill(null); return x.chords; };
+  const play = ns => ns.forEach(n => { liveOn(S.trk, n, 100); setTimeout(() => liveOff(S.trk, n), 400); });
+  openMenu({
+    title: 'CHORD MEMORY LEARN',
+    draw: () => {
+      drawTop(); inv(0, 15, W, 12); txt('CHORD MEMORY LEARN · ' + (st.stage ? 'SELECT SLOT' : 'PLAY CHORD'), 4, 24, 8, 'left', '#000', 700);
+      txt(st.notes.length ? st.notes.map(noteName).join(' ') : '---', 128, 62, 11, 'center', '#fff', 700);
+      txt(st.stage ? 'TRIG = SLOT ' + (st.slot + 1) + '  ·  YES SAVES' : 'FUNC+NO CLEAR · FUNC+YES PREVIEW · YES NEXT', 128, 92, 7, 'center', '#999');
+      for (let i = 0; i < 16; i++) { const x = 8 + i * 15; if (P()[i]) inv(x, 118, 12, 8); else { sc.fillStyle = '#333'; sc.fillRect(x, 118, 12, 8); } if (st.stage && i === st.slot) { sc.fillStyle = '#ff3b30'; sc.fillRect(x, 128, 12, 2); } }
+    },
+    trigLights: i => st.stage ? (i === st.slot ? 't-sel' : P()[i] ? 't-key' : 't-dark') : (kbNoteFor(i) == null ? 't-dark' : ''),
+    key: (k, down) => {
+      if (!down) { if (/^t\d+$/.test(k) && !st.stage) { const n = kbNoteFor(+k.slice(1)); if (n != null) liveOff(S.trk, n); } return k === 'func' ? false : true; }
+      if (/^t\d+$/.test(k)) {
+        const i = +k.slice(1);
+        if (st.stage) st.slot = i;
+        else { const n = kbNoteFor(i); if (n != null) { if (!st.notes.includes(n) && st.notes.length < 8) st.notes.push(n); st.notes.sort((a, b) => a - b); liveOn(S.trk, n, 100); } }
+        return true;
+      }
+      if (k === 'no') { if (S.func && !st.stage) { st.notes = []; return true; } if (st.stage) { st.stage = 0; return true; } closeMenu(); return true; }
+      if (k === 'yes') {
+        if (S.func) { play(st.notes); return true; }
+        if (!st.stage) { if (st.notes.length) st.stage = 1; return true; }
+        P()[st.slot] = st.notes.map(n => n - 12 * S.kbOct); save(); pop('CHORD → SLOT ' + (st.slot + 1)); st.notes = []; st.stage = 0; return true;
+      }
+      return k !== 'func';
+    }
+  }, true);
+}
+
 
 // ---------------------------------------------------------------- BANK, TRIG MODE
 function openBankSelect() {

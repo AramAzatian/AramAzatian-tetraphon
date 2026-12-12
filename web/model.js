@@ -63,7 +63,7 @@ function newKit() {
 function newTrack() { const tp = {}; PJ.trig.flat().forEach(p => { if (p) tp[p.k] = p.def; }); return { len: 16, spd: 4, tt: 0, tp, euc: [0, 0, 0, 0, 0, 0, 0], s: {} }; }
 function newPattern() {
   return { name: '', bpm: 120, sw: 50, mode: 0, len: 16, spd: 4, chg: 0, rst: 0, pm: 0, kit: newKit(), tr: Array.from({ length: 16 }, newTrack),
-    vc: { steal: 0, reuse: 1, lock: Array(16).fill(0), uni: Array.from({ length: 16 }, () => [0, 2, 64]) }, empty: true };
+    vc: { steal: 0, reuse: 1, lock: Array(16).fill(0), uni: Array.from({ length: 16 }, () => [0, 2, 64]) }, chords: Array(16).fill(null), empty: true };
 }
 function newProject() {
   return { v: 1, name: 'NEW PROJECT', tmode: 0, bpm: 120, mtune: 440, gm: 0, toMain: 0xfffff, toFx: 0x7ffff,

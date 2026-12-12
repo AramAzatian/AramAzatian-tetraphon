@@ -13,7 +13,8 @@ const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
 page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
 await page.goto(`http://localhost:${port}/`);
-await page.waitForTimeout(800);
+await page.waitForTimeout(350); await page.screenshot({ path: out + '/ui_splash.png' });
+await page.waitForTimeout(1700);
 const key = async (k, ms = 60) => { await page.evaluate(k => TP.keyDown(k), k); await page.waitForTimeout(ms); await page.evaluate(k => TP.keyUp(k), k); await page.waitForTimeout(30); };
 const hold = async (a, b) => { await page.evaluate(([a, b]) => { TP.keyDown(a); TP.keyDown(b); TP.keyUp(b); TP.keyUp(a); }, [a, b]); await page.waitForTimeout(40); };
 await page.click('#audioHint'); await page.waitForTimeout(1200);
@@ -73,6 +74,12 @@ res.audit = await page.evaluate(() => {
   TP.keyDown('pg_trig'); TP.keyUp('pg_trig'); const n0 = TP.pat().tr[2].tp.note = 60; J.pers.kbScale = 1; J.pers.noteParam = 1; TP.encoderTurn(0, 1, false); r.noteScale = TP.pat().tr[2].tp.note === 62;
   J.pers.noteParam = 0; TP.encoderTurn(0, 1, false); r.noteChro = TP.pat().tr[2].tp.note === 63; TP.encoderTurn(0, 1, true, true); r.noteJump = TP.pat().tr[2].tp.note === 75;
   J.pers.kbScale = 0;
+  // KEYBOARD SETUP chord modes: CENTER voices around the center position, SPREAD lifts every second note, MEMORY plays learned chords
+  J.pers.kbFold = 3; J.pers.kbCenter = 66; J.pers.chordShape = 0; S.kbOct = 0;
+  const cc = chordFor(72); r.chordCenter = cc.length === 3 && cc.every(x => x >= 60 && x < 72) && cc.map(x => x % 12).sort().join() === '0,4,7';
+  J.pers.kbFold = 4; const cs = chordFor(72); r.chordSpread = cs[1] - cs[0] > 12;
+  J.pers.kbFold = 5; TP.pat().chords = Array(16).fill(null); TP.pat().chords[2] = [60, 63, 67]; r.chordMemory = JSON.stringify(kbNotes(2)) === '[60,63,67]' && kbNotes(3) === null;
+  J.pers.kbFold = 0; delete J.pers.kbCenter;
   r.allPass = Object.values(r).every(x => x === true);
   return r;
 });
@@ -84,6 +91,18 @@ for (let i = 0; i < 9; i++) {
   for (let n = 0; n < 4; n++) await key('no', 10);
 }
 await page.evaluate(() => { const J = TP.J; Object.assign(J.midi, { in: 3, out: 3, och: 0, pout: 0, enc: 0, trig: 0, mute: 0 }); Object.assign(J.pers, { overdub: 0, plrec: 0, trkSel: 0, nprev: 0, nedit: 0, udNav: 0, led: 2, backlight: 1 }); });
+// logo gestures: double tap opens the manual, long press opens the skin chooser
+const logo = await page.locator('.logo').boundingBox();
+await page.mouse.click(logo.x + logo.width / 2, logo.y + logo.height / 2, { clickCount: 1 }); await page.waitForTimeout(120);
+await page.mouse.click(logo.x + logo.width / 2, logo.y + logo.height / 2); await page.waitForTimeout(200);
+res.manualOnDoubleTap = await page.evaluate(() => document.querySelector('#mpop').classList.contains('on'));
+await page.screenshot({ path: out + '/ui_manual.png' });
+await page.evaluate(() => document.querySelector('#mpop').classList.remove('on'));
+await page.mouse.move(logo.x + logo.width / 2, logo.y + logo.height / 2); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
+res.skinsOnLongPress = await page.evaluate(() => document.querySelector('#skinPop').classList.contains('on'));
+await page.locator('#skins button[data-i="3"]').click(); res.skinWhite = await page.evaluate(() => TP.J.pers.skin === 3 && document.querySelector('#dev').classList.contains('sk-white'));
+await page.screenshot({ path: out + '/ui_skins.png' });
+await page.locator('#skins button[data-i="0"]').click(); await page.evaluate(() => document.querySelector('#skinPop').classList.remove('on'));
 // random monkey test
 for (let n = 0; n < 1500; n++) {
   const keys = ['t0', 't3', 't7', 't12', 'pg_trig', 'pg_syn', 'pg_fltr', 'pg_amp', 'pg_fx', 'pg_mod', 'up', 'down', 'left', 'right', 'yes', 'no', 'rec', 'page', 'plus', 'minus', 'kb', 'arp', 'note', 'voice', 'tempo', 'preset', 'trk', 'ptn', 'func', 'play'];
@@ -91,7 +110,27 @@ for (let n = 0; n < 1500; n++) {
   await page.evaluate(([a, b]) => { TP.keyDown(a); if (b) { TP.keyDown(b); TP.keyUp(b); } TP.encoderTurn(Math.random() * 8 | 0, Math.random() < .5 ? 1 : -1, Math.random() < .3); TP.keyUp(a); if (Math.random() < .02) TP.dataTurn(1, false); }, [a, b]);
   if (n % 100 === 0) await page.waitForTimeout(20);
 }
-await page.evaluate(() => { for (let i = 0; i < 6; i++) { TP.keyDown('no'); TP.keyUp('no'); } });
+// fast chaotic presses: 20000 events with no pauses, unbalanced down/up, held combos, knob storms, transport spam
+const KALL = ['t0','t1','t2','t3','t4','t5','t6','t7','t8','t9','t10','t11','t12','t13','t14','t15','pg_trig','pg_syn','pg_fltr','pg_amp','pg_fx','pg_mod','up','down','left','right','yes','no','rec','play','stop','page','plus','minus','kb','arp','note','func','trk','ptn','song','preset','settings','voice','tempo'];
+const t0 = Date.now();
+for (let round = 0; round < 20; round++) {
+  await page.evaluate(K => {
+    for (let n = 0; n < 1000; n++) {
+      const k = K[Math.random() * K.length | 0], r = Math.random();
+      if (r < .45) TP.keyDown(k); else if (r < .9) TP.keyUp(k); else TP.encoderTurn(Math.random() * 8 | 0, Math.random() < .5 ? 3 : -3, Math.random() < .5);
+      if (Math.random() < .05) TP.dataTurn(Math.random() < .5 ? 1 : -1, false);
+    }
+  }, KALL);
+  await page.waitForTimeout(30);
+}
+res.chaosMs = Date.now() - t0;
+await page.evaluate(K => { K.forEach(k => TP.keyUp(k)); }, KALL);
+await page.evaluate(() => { for (let i = 0; i < 8; i++) { TP.keyDown('no'); TP.keyUp('no'); } });
+await page.evaluate(() => { const S = TP.S, J = TP.J; S.mute = null; S.rec = null; S.kb = false; S.perf = false; TP.keyDown('stop'); TP.keyUp('stop');
+  J.cur = 0; J.gm = 0; TP.pat().pm = 0; if (S.songMode) { S.songMode = false; TP.engineSend({ t: 'song', i: 0, on: 0 }); } TP.engineSend({ t: 'perf', on: 0 }); TP.engineSend({ t: 'chain', l: [] });
+  syncAll(); TP.keyDown('play'); TP.keyUp('play'); });
+await page.waitForTimeout(1500);
+res.afterChaos = await page.evaluate(() => ({ playing: TP.S.playing, voices: window.TP_VOICES, cur: TP.J.cur, json: JSON.stringify(TP.J).length }));
 await page.waitForTimeout(1500);
 res.voicesEnd = await page.evaluate(() => window.TP_VOICES);
 res.alive = await page.evaluate(() => TP.S.playing !== undefined);
@@ -100,4 +139,4 @@ await page.evaluate(() => TP.openGrid()); await page.waitForTimeout(200); await 
 console.log(JSON.stringify(res, null, 1));
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no errors');
 await browser.close(); srv.close();
-process.exit(errors.length || !res.audit.allPass ? 1 : 0);
+process.exit(errors.length || !res.audit.allPass || !res.manualOnDoubleTap || !res.skinsOnLongPress || !res.skinWhite || !res.afterChaos.playing ? 1 : 0);
