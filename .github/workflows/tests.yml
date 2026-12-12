@@ -1,0 +1,29 @@
+name: Engine and bridge tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev libxi-dev libxrender-dev libxcomposite-dev libfreetype-dev libgl-dev
+      - name: Engine tests (tptest)
+        run: |
+          cmake -S . -B build-core -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-core --parallel
+          ./build-core/tptest test
+      - name: Engine tests with sanitizers
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -o tptest-asan tools/tptest.cpp core/Engine.cpp core/Synth.cpp core/Model.cpp
+          ./tptest-asan test
+      - name: JUCE 9.0.7
+        run: git clone --depth 1 --branch 9.0.7 https://github.com/juce-framework/JUCE.git juce/JUCE
+      - name: Bridge test (plugin processor, no editor)
+        run: |
+          cmake -S juce -B build-juce -DJUCE_DIR=JUCE -DTP_TESTS_ONLY=ON -DTP_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-juce --parallel
+          ./build-juce/TetraphonBridgeTest_artefacts/Release/TetraphonBridgeTest

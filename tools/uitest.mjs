@@ -11,7 +11,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
 const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
 const errors = [];
 page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-page.on('console', m => { if (m.type() === 'error' && !/fonts\.googleapis|Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
+page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console: ' + m.text()); });
 await page.goto(`http://localhost:${port}/`);
 await page.waitForTimeout(800);
 const key = async (k, ms = 60) => { await page.evaluate(k => TP.keyDown(k), k); await page.waitForTimeout(ms); await page.evaluate(k => TP.keyUp(k), k); await page.waitForTimeout(30); };

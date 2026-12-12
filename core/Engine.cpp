@@ -705,6 +705,21 @@ void Engine::arpTick (int t, int64_t until)
     }
 }
 
+void Engine::liveRetrigTick (int t, int64_t until)
+{
+    auto& st = ts[t];
+    const double rs = std::max (16.0, T.rate[st.lrRate] * 16.0 * stepSamples (pats[cur]->spd));
+    while (st.lrNote >= 0 && st.lrNext < (double) until)
+    {
+        const int64_t save = now; now = std::max (now, (int64_t) st.lrNext);
+        const uint32_t s = 0x80000000u | (uint32_t) ((t + 1) << 8) | (uint32_t) st.lrNote;
+        noteOffSerial (t, s);
+        triggerNote (t, st.lrNote, st.lrVel, rs * 0.9, nullptr, 0, st.lrPool, F_LFOT | F_FLTT, s, false);
+        now = save;
+        st.lrNext += rs;
+    }
+}
+
 // MIDI track output (A.2.5): CC values, bank/program, pitch bend, aftertouch, mod wheel, breath
 void Engine::midiTrackOut (int t, const Sound& s, const Lock* lk, int nlk, int64_t frame, bool onTrig)
 {
@@ -738,8 +753,13 @@ void Engine::midiTrackOut (int t, const Sound& s, const Lock* lk, int nlk, int64
 // ------------------------------------------------------------------------------------------------
 void Engine::liveNote (int track, int note, int vel, bool on, const Lock* lk, int nlk, int pool, int retrigRate)
 {
-    (void) retrigRate;
     note = std::max (0, std::min (127, note));
+    if (track >= 0 && track < 16)
+    {   // TRIG MODE RETRIGS: a held key repeats at the selected rate
+        auto& st = ts[track];
+        if (on && retrigRate >= 0) { st.lrNote = note; st.lrVel = vel; st.lrRate = std::min (15, retrigRate); st.lrPool = pool; st.lrNext = (double) now + T.rate[st.lrRate] * 16.0 * stepSamples (pats[cur]->spd); }
+        else if (! on && st.lrNote == note) st.lrNote = -1;
+    }
     if (track >= 0 && track < 16)
     {
         auto& st = ts[track];
@@ -810,7 +830,7 @@ void Engine::liveNote (int track, int note, int vel, bool on, const Lock* lk, in
     }
 }
 
-void Engine::allNotesOff() { for (auto& v : voices) if (v.active) synth->noteOff (v); for (auto& s : ts) { s.nheld = 0; s.nkeys = 0; s.arpRun = false; } }
+void Engine::allNotesOff() { for (auto& v : voices) if (v.active) synth->noteOff (v); for (auto& s : ts) { s.nheld = 0; s.nkeys = 0; s.arpRun = false; s.lrNote = -1; } }
 void Engine::controller (int which, float v) { if (which >= 0 && which < 4) ctl[which] = v; }
 
 void Engine::midiIn (const uint8_t* b, int n)
@@ -917,7 +937,7 @@ void Engine::render (float* L, float* R, int n, const float* inL, const float* i
         if (qn > 0 && q[0].t < now + m) m = (int) std::max<int64_t> (1, q[0].t - now);
         // note-offs from lengths
         for (int v = 0; v < NV; ++v) if (voices[v].active && voices[v].offAt >= 0 && voices[v].offAt <= now) { synth->noteOff (voices[v]); voices[v].offAt = -1; }
-        for (int t = 0; t < 16; ++t) if (ts[t].arpRun) arpTick (t, now + m);
+        for (int t = 0; t < 16; ++t) { if (ts[t].arpRun) arpTick (t, now + m); if (ts[t].lrNote >= 0) liveRetrigTick (t, now + m); }
         updateTrackLfos ((float) m / (float) sr);
         mixBlock (off, m, inL ? inL + off : nullptr, inR ? inR + off : nullptr, L + off, R + off, auxL ? auxL + off : nullptr, auxR ? auxR + off : nullptr);
         now += m; off += m;

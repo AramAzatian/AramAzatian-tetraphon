@@ -28,7 +28,7 @@ public:
                         Fill, Mutes, PageLoop, Bpm, Nudge, Rec, Trk, Note, Ctl, Perf, ReloadKit, AllOff, Midi };
     struct Cmd
     {
-        Op op = None; int a = 0, b = 0, c = 0, d = 0; float v = 0;
+        Op op = None; int a = 0, b = 0, c = 0, d = 0, e = -1; float v = 0;
         Pattern* pat = nullptr; Globals* glob = nullptr; Sound* snd = nullptr;
         uint8_t nlk = 0; Lock lk[24]; int chain[64]; uint8_t midi[3];
     };
@@ -38,8 +38,10 @@ public:
     ~Bridge() { Cmd c; while (q.pop (c)) { delete c.pat; delete c.glob; delete c.snd; } collect(); }
 
     // UI thread: returns false on malformed input
+    bool overflow = false;   // set when handle() failed because the command ring was full
     bool handle (const std::string& msg)
     {
+        overflow = false;
         using json = nlohmann::json;
         json j = json::parse (msg, nullptr, false);
         if (j.is_discarded() || ! j.is_object()) return false;
@@ -81,7 +83,7 @@ public:
             else if (t == "trk") { c.op = Trk; c.a = j.value ("i", 0); }
             else if (t == "note")
             {
-                c.op = Note; c.a = j.value ("tr", 0); c.b = j.value ("n", 60); c.c = j.value ("v", 100); c.d = j.value ("on", 1) ? 1 : 0; c.v = (float) j.value ("pool", -1);
+                c.op = Note; c.a = j.value ("tr", 0); c.b = j.value ("n", 60); c.c = j.value ("v", 100); c.d = j.value ("on", 1) ? 1 : 0; c.v = (float) j.value ("pool", -1); c.e = j.value ("rr", -1);
                 if (j.contains ("lk") && j["lk"].is_object())
                     for (auto it = j["lk"].begin(); it != j["lk"].end() && c.nlk < 24; ++it)
                     { const int i = trackParamIndex (it.key()); if (i >= 0 && it.value().is_number()) c.lk[c.nlk++] = Lock { (uint8_t) i, it.value().get<float>() }; }
@@ -92,7 +94,7 @@ public:
             else if (t == "allOff") c.op = AllOff;
             else if (t == "midi") { c.op = Midi; auto& b = j["b"]; c.a = 0; if (b.is_array()) for (auto& x : b) if (c.a < 3) c.midi[c.a++] = (uint8_t) x.get<int>(); }
             else return false;
-            if (! q.push (c)) { delete c.pat; delete c.glob; delete c.snd; return false; }
+            if (! q.push (c)) { delete c.pat; delete c.glob; delete c.snd; overflow = true; return false; }
             return true;
         }
         catch (...) { return false; }
@@ -131,7 +133,7 @@ public:
                 case Nudge: eng.nudge (c.v); break;
                 case Rec: eng.setLiveRec (c.a != 0, c.b != 0); break;
                 case Trk: eng.setActiveTrack (c.a); break;
-                case Note: eng.liveNote (c.a, c.b, c.c, c.d != 0, c.lk, c.nlk, (int) c.v); break;
+                case Note: eng.liveNote (c.a, c.b, c.c, c.d != 0, c.lk, c.nlk, (int) c.v, c.e); break;
                 case Ctl: eng.controller (c.a, c.v); break;
                 case Perf: eng.setPerformKit (c.a != 0); break;
                 case ReloadKit: eng.reloadKit(); break;
@@ -157,7 +159,7 @@ public:
 private:
     void trash (const Garbage& g) { if (! gq.push (g)) { /* ring full: leak rather than free on the audio thread */ } }
     Engine& eng;
-    Spsc<Cmd, 512> q;
+    Spsc<Cmd, 1024> q;
     Spsc<Garbage, 512> gq;
 };
 

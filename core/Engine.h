@@ -102,6 +102,7 @@ private:
         // arpeggiator
         struct Held { int note; int vel; int64_t off; uint32_t serial; } held[16]; int nheld = 0; int arpStep = 0, arpOct = 0, arpIdx = 0; double arpNext = 0; bool arpRun = false;
         int heldKeys[16]; int nkeys = 0;      // live keys (mono priority)
+        int lrNote = -1, lrVel = 100, lrRate = 0, lrPool = -1; double lrNext = 0;   // TRIG MODE RETRIGS (9.9.4): held key repeats
         int monoVoice = -1;
         float lastPitch = -1;
         // MIDI track output cache
@@ -127,6 +128,7 @@ private:
     float trigVal (const Pattern& P, int t, const Step& s, int p) const;
     void updateTrackLfos (float blockSec);
     void arpTick (int t, int64_t until);
+    void liveRetrigTick (int t, int64_t until);
     void midiTrackOut (int t, const Sound& s, const Lock* lk, int nlk, int64_t frame, bool onTrig);
     void emit (UiEvent::Type ty, int a = 0, int b = 0, int c = 0, int d = 0, int e = 0);
     void mixBlock (int off, int n, const float* inL, const float* inR, float* L, float* R, float* auxL, float* auxR);

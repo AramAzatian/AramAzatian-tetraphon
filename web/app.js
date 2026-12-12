@@ -65,6 +65,7 @@ async function boot() {
     if (h.state && !h.applied) { try { J = fixProject(JSON.parse(h.state)); applySkin(); syncAll(); } catch (e) { } }
     if (h.lib) { try { const o = JSON.parse(h.lib); if (o.presets) { LIB.presets = o.presets; while (LIB.presets.length < 2048) LIB.presets.push(null); } if (o.kits) { LIB.kits = o.kits; while (LIB.kits.length < 128) LIB.kits.push(null); } if (o.projects) LIB.projects = o.projects; } catch (e) { } }
     if (h.transport != null) { S.playing = !!h.transport; }
+    if (h.midi && window.onMidiIn) h.midi.forEach(b => window.onMidiIn(b));
   };
   if (HOST) { engineSend({ t: 'hello' }); syncAll(); } else $('#audioHint').classList.add('on');
   requestAnimationFrame(loop);

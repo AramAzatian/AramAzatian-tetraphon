@@ -1,0 +1,48 @@
+name: Windows build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: WebView2 SDK (static loader for JUCE)
+        shell: pwsh
+        run: |
+          Register-PackageSource -ProviderName NuGet -Name nugetRepository -Location https://www.nuget.org/api/v2 -Trusted -Force | Out-Null
+          Install-Package Microsoft.Web.WebView2 -Scope CurrentUser -RequiredVersion 1.0.1901.177 -Source nugetRepository -Force | Out-Null
+      - name: JUCE 9.0.7
+        run: git clone --depth 1 --branch 9.0.7 https://github.com/juce-framework/JUCE.git juce/JUCE
+      - name: Engine tests
+        shell: pwsh
+        run: |
+          cmake -S . -B build-core -A x64
+          cmake --build build-core --config Release --parallel
+          ./build-core/Release/tptest.exe test
+      - name: Configure
+        run: cmake -S juce -B build -A x64 -DJUCE_DIR=JUCE -DTP_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Bridge test
+        run: build/TetraphonBridgeTest_artefacts/Release/TetraphonBridgeTest.exe
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item "build/Tetraphon_artefacts/Release/Standalone/Tetraphon.exe" out/
+          Copy-Item -Recurse "build/Tetraphon_artefacts/Release/VST3/Tetraphon.vst3" out/
+          Get-ChildItem -Recurse out | Select-Object FullName
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress | Out-Null; $env:Path += ";C:\Program Files (x86)\Inno Setup 6" }
+          iscc win/installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tetraphon-Windows
+          path: |
+            out/
+            win/Output/*.exe

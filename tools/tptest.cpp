@@ -15,12 +15,19 @@
 #include <sstream>
 #include <string>
 #include <vector>
-#include <execinfo.h>
+#if defined(__unix__) || defined(__APPLE__)
+ #include <execinfo.h>
+ #define TP_HAVE_BT 1
+#endif
 
 // ---- heap allocation counter (realtime check) ----
 static std::atomic<long> gAllocs {0};
 static std::atomic<bool> gCount {false};
-void* operator new (std::size_t n) { if (gCount.load (std::memory_order_relaxed)) { gAllocs++; if (std::getenv ("TP_TRACE")) { gCount = false; void* b[12]; int k = backtrace (b, 12); backtrace_symbols_fd (b, k, 2); gCount = true; } } if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
+void* operator new (std::size_t n) { if (gCount.load (std::memory_order_relaxed)) { gAllocs++; 
+#if TP_HAVE_BT
+    if (std::getenv ("TP_TRACE")) { gCount = false; void* b[12]; int k = backtrace (b, 12); backtrace_symbols_fd (b, k, 2); gCount = true; }
+#endif
+    } if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
 void* operator new[] (std::size_t n) { if (gCount.load (std::memory_order_relaxed)) gAllocs++; if (void* p = std::malloc (n ? n : 1)) return p; throw std::bad_alloc(); }
 void operator delete (void* p) noexcept { std::free (p); }
 void operator delete[] (void* p) noexcept { std::free (p); }
@@ -172,6 +179,8 @@ static void testSequencer()
     { Run r; json p = pat (sound ("fmtone"), {}); p["tr"][0]["euc"] = json::array ({1, 5, 0, 0, 0, 0, 0}); r.load (0, p); r.e->play(); r.render (2.0 - 0.01); CHECK (r.count (UiEvent::Hit) == 5, "Euclid 5/16 (got %d)", r.count (UiEvent::Hit)); }
     // arpeggiator: held note for 16 steps, arp UP at 1/16 -> many notes
     { Run r; json s = sound ("fmtone"); s["arp"] = { {"m", 2}, {"spd", 5}, {"rng", 2}, {"nl", 6} }; json p = pat (s, {}); p["tr"][0]["st"] = json::array ({ json::array ({0, 1, 0, json::object(), json::array ({ {60, 100, 127, 0}, {64, 100, 127, 0} }), -1}) }); r.load (0, p); r.e->play(); int mx = 0; r.render (2.0, 256, false, [&] (int64_t) { mx = std::max (mx, r.e->activeVoiceCount()); }); CHECK (r.st.finite && r.rms() > 1e-4 && mx >= 1, "arpeggiator plays (voices %d)", mx); }
+    // TRIG MODE RETRIGS: a held key repeats at the retrig rate until released
+    { Run r; r.load (0, pat (sound ("fmtone"), {})); r.e->liveNote (0, 60, 100, true, nullptr, 0, -1, 11); r.render (1.0); const int held = r.count (UiEvent::Hit); r.e->liveNote (0, 60, 0, false); r.render (1.0); CHECK (held > 3 && r.count (UiEvent::Hit) == held, "live retrig repeats while held, stops on release (%d hits)", held); }
     // pattern chain and cue
     {
         Run r; r.load (0, pat (sound ("fmtone"), {0})); r.load (1, pat (sound ("fmdrum"), {0, 8}));
