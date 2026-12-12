@@ -1,0 +1,34 @@
+# Сверка с мануалом (OS 1.12)
+
+Статус по главам мануала. «Есть» — сделано и покрыто тестами (`tptest`, `uitest`, `BridgeTest`).
+«Адаптировано» — функция железа заменена программным аналогом. Вторая сверка (после первой сборки)
+добавила то, что отмечено **(доб.)**.
+
+| Глава | Что | Статус |
+|---|---|---|
+| 3 Панель | все клавиши, 8 энкодеров, LEVEL/DATA, MAIN VOLUME, светодиоды страниц, экран | Есть (раскладка по мануалу, свой стиль) |
+| 4 Голоса и эффекты | 16 голосов, send FX (delay/reverb/chorus), мастер-компрессор и овердрайв | Есть |
+| 5 Структура данных | проекты, 8 банков × 16 паттернов, kit в паттерне, библиотека 2048 пресетов / 128 китов, пул 128 | Есть |
+| 6.2 Редактирование | VALUE JUMP (FUNC+энкодер), CONTROL ALL (TRK+энкодер, NO — откат) | Есть |
+| 6.3–6.5 | быстрый скролл, COPY/CLEAR/PASTE, экран имени и pop-up имя | Есть |
+| 6.6–6.9 | Overbridge, Outbox, class compliant, Transfer | Адаптировано: аудио/MIDI через хост (плагин) или Web Audio/Web MIDI, бэкапы — файлы |
+| 7 Быстрый старт | пресеты, демо-паттерны, KEYBOARD, MUTE, TEMPO, метроном | Есть (свои 32 пресета и демо-проект) |
+| 8 Клавиши и режимы | TRIG keys, KEYBOARD (scale, root, fold, аккорды), KEYBOARD SETUP, MUTE (global/pattern), TRIG MODE (chromatic / velocity / retrigs / preset pool) | Есть; живые ретриги в TRIG MODE RETRIGS **(доб.)** |
+| 9 Пресеты | +Drive библиотека, PRESET/KIT menu (load/save/manage/pool), SETUP (kit/track), ARP | Есть |
+| 10 Секвенсор | grid/live/step запись, NOTE EDIT, euclid, VOICE SETUP, micro timing, retrigs, quantize, PAGE SETUP, p-locks, preset locks, условия, FILL, temp save/reload, транспозиции, SONG, PERFORM KIT | Есть; транспозиция паттерна применяется при отпускании PTN **(доб.)** |
+| 11 Параметры трека | TRIG, SYN (4 машины + MIDI), FLTR (6 типов), AMP, FX, MOD (3 LFO) | Есть |
+| 12 Send FX и микшер | delay, reverb, chorus, compressor, internal mixer, FX mixer, external mixer (dual mono) | Есть |
+| 13.1–13.3 | PROJECT, SONG, PATTERN | Есть |
+| 13.4 MIDI CONFIG | SYNC (clock send **(доб.)** / clock receive **(доб.)**, transport, program change), PORT CONFIG (INPUT FROM, OUTPUT TO, OUTPUT CH, PARAM OUTPUT CC/NRPN, ENCODER DEST, TRIG KEY DEST, MUTE DEST **(доб.)**), CHANNELS | Есть; TURBO SPEED и DIN 24/48 — не нужны в софте |
+| 13.5 SYSEX DUMP | отправка / приём проекта, паттерна, пресета **(доб.)** | Адаптировано: файлы `.json` (диалоги ОС в приложении) |
+| 13.6 AUDIO ROUTING | TO MAIN, TO SEND FX, USB OUT (main / треки / вход / off), PRE/POST | Есть (USB OUT = aux-выход плагина); USB IN, INT TO MAIN, USB TO MAIN — функции USB-звуковой карты железа, в софте заменены входом/выходом хоста |
+| 13.7 PERSONALIZE | LED INTENSITY, LED BACKLIGHT, REMEMBER SUBPAGE, U/D KEY MODE, PAGE AUTOCOPY, NOTE PARAM, LIVE REC OVERDUB, PARAM LIVE REC, TRK SELECT, NOTE PREVIEW, NOTE EDIT MENU | Есть (всё кроме REMEMBER SUBPAGE / AUTOCOPY — **(доб.)**) |
+| 13.8 SYSTEM | MASTER TUNE, FORMAT +DRIVE **(доб.)**; USB CONFIG и OS UPGRADE — железо | Есть / адаптировано |
+| 14 STARTUP MENU | TEST MODE, EMPTY RESET, FACTORY RESET **(доб.)** | Адаптировано: SETTINGS > SYSTEM > STARTUP MENU |
+| 16 Комбинации клавиш | все комбинации из главы, включая [TRK]+[TRIG]+[NO] (перезагрузка пресета) **(доб.)** и [SETTINGS]+[TRIG 1–3 / 9] **(доб.)** | Есть |
+| Прил. C MIDI | полная таблица CC и NRPN: приём на каналах треков / AUTO / FX CONTROL, отправка с ручек | Есть **(доб.)** |
+| Прил. D | назначения модуляции LFO для аудио- и MIDI-треков | Есть |
+
+Найдено и исправлено во второй проходке: живые ретриги не работали; MIDI CC/NRPN не принимались и не
+отправлялись; не было MIDI clock; не было настроек PORT CONFIG и части PERSONALIZE; нажатие TRIG не выбирало
+трек (TRK SELECT NORMAL); сбой NOTE EDIT при смене шага под курсором (нашёл monkey-тест).

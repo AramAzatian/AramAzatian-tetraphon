@@ -17,7 +17,8 @@ TetraphonEditor::TetraphonEditor (TetraphonProcessor& p)
                .withEventListener ("tp", [this] (const juce::var& msg)
                {
                    const auto s = msg.toString();
-                   if (s.contains ("\"hello\"") && juce::JSON::parse (s).getProperty ("t", "").toString() == "hello") { sendHost (true); return; }
+                   if (s.startsWith ("{\"t\":\"hello\"")) { sendHost (true); return; }
+                   if (s.startsWith ("{\"t\":\"saveFile\"") || s.startsWith ("{\"t\":\"openFile\"")) { fileRequest (juce::JSON::parse (s)); return; }
                    proc.handleUiMessage (s);
                }))
 {
@@ -43,6 +44,31 @@ void TetraphonEditor::sendHost (bool withLibrary)
     juce::DynamicObject::Ptr o = new juce::DynamicObject();
     o->setProperty ("host", juce::var (h.get()));
     emit (juce::var (o.get()));
+}
+
+// project / pattern / preset files (SYSEX DUMP, export / import) through the native dialogs
+void TetraphonEditor::fileRequest (const juce::var& m)
+{
+    const bool save = m.getProperty ("t", "").toString() == "saveFile";
+    const auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    if (save)
+    {
+        const auto data = m.getProperty ("d", "").toString();
+        chooser = std::make_unique<juce::FileChooser> ("Save", dir.getChildFile (juce::File::createLegalFileName (m.getProperty ("name", "tetraphon.json").toString())), "*.json");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [data] (const juce::FileChooser& fc) { const auto f = fc.getResult(); if (f != juce::File()) f.replaceWithText (data); });
+    }
+    else
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Open", dir, "*.json");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult(); if (! f.existsAsFile() || f.getSize() > 64 * 1024 * 1024) return;
+            juce::DynamicObject::Ptr h = new juce::DynamicObject(); h->setProperty ("file", f.loadFileAsString());
+            juce::DynamicObject::Ptr o = new juce::DynamicObject(); o->setProperty ("host", juce::var (h.get()));
+            emit (juce::var (o.get()));
+        });
+    }
 }
 
 void TetraphonEditor::handleCommandMessage (int id) { if (id == 1) sendHost (false); }

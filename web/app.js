@@ -17,7 +17,12 @@ function bindPanel() {
   $('#mClose').onclick = () => $('#mpop').classList.remove('on'); $('#gClose').onclick = () => $('#gpop').classList.remove('on');
   $('#audioHint').addEventListener('click', () => startAudio().then(ok => { if (ok) { syncAll(); $('#audioHint').classList.remove('on'); } }));
 }
-function applySkin() { const d = $('#dev'); d.classList.remove('sk-dgrey', 'sk-grey', 'sk-white'); const s = ['', 'sk-dgrey', 'sk-grey', 'sk-white'][J.pers.skin || 0]; if (s) d.classList.add(s); }
+function applySkin() {
+  const d = $('#dev'); d.classList.remove('sk-dgrey', 'sk-grey', 'sk-white', 'led1', 'led2', 'nobl');
+  const s = ['', 'sk-dgrey', 'sk-grey', 'sk-white'][J.pers.skin || 0]; if (s) d.classList.add(s);
+  const li = J.pers.led ?? 2; if (li < 2) d.classList.add('led' + (li + 1));
+  if (!(J.pers.backlight ?? 1)) d.classList.add('nobl');
+}
 
 // ---------------------------------------------------------------- overview grid (mouse editing aid)
 function openGrid() { renderGrid(); $('#gpop').classList.add('on'); }
@@ -66,6 +71,7 @@ async function boot() {
     if (h.lib) { try { const o = JSON.parse(h.lib); if (o.presets) { LIB.presets = o.presets; while (LIB.presets.length < 2048) LIB.presets.push(null); } if (o.kits) { LIB.kits = o.kits; while (LIB.kits.length < 128) LIB.kits.push(null); } if (o.projects) LIB.projects = o.projects; } catch (e) { } }
     if (h.transport != null) { S.playing = !!h.transport; }
     if (h.midi && window.onMidiIn) h.midi.forEach(b => window.onMidiIn(b));
+    if (h.file != null && window.__hostFileCb) { const cb = window.__hostFileCb; window.__hostFileCb = null; cb(h.file); }
   };
   if (HOST) { engineSend({ t: 'hello' }); syncAll(); } else $('#audioHint').classList.add('on');
   requestAnimationFrame(loop);

@@ -25,7 +25,7 @@ class Bridge
 {
 public:
     enum Op : uint8_t { None, Pat, Glob, Param, KitP, Level, Snd, Prev, Play, Stop, StopHard, Pause, Resume, Sel, Chain, Song, SongCue, RowLoop, SongLoc,
-                        Fill, Mutes, PageLoop, Bpm, Nudge, Rec, Trk, Note, Ctl, Perf, ReloadKit, AllOff, Midi };
+                        Fill, Mutes, PageLoop, Bpm, Nudge, Rec, Trk, Note, Ctl, Perf, ReloadKit, AllOff, Midi, MidiOut };
     struct Cmd
     {
         Op op = None; int a = 0, b = 0, c = 0, d = 0, e = -1; float v = 0;
@@ -92,6 +92,7 @@ public:
             else if (t == "perf") { c.op = Perf; c.a = j.value ("on", 0); }
             else if (t == "reloadKit") c.op = ReloadKit;
             else if (t == "allOff") c.op = AllOff;
+            else if (t == "mout") { c.op = MidiOut; auto& b = j["b"]; c.a = 0; if (b.is_array()) for (auto& x : b) if (c.a < 3 && x.is_number()) c.midi[c.a++] = (uint8_t) std::max (0, std::min (255, x.get<int>())); if (c.a == 0 || c.midi[0] < 0x80) return false; }
             else if (t == "midi") { c.op = Midi; auto& b = j["b"]; c.a = 0; if (b.is_array()) for (auto& x : b) if (c.a < 3) c.midi[c.a++] = (uint8_t) x.get<int>(); }
             else return false;
             if (! q.push (c)) { delete c.pat; delete c.glob; delete c.snd; overflow = true; return false; }
@@ -139,6 +140,7 @@ public:
                 case ReloadKit: eng.reloadKit(); break;
                 case AllOff: eng.allNotesOff(); break;
                 case Midi: eng.midiIn (c.midi, c.a); break;
+                case MidiOut: eng.sendMidi (c.midi, c.a); break;
                 default: break;
             }
         }

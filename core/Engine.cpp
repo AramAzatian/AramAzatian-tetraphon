@@ -71,7 +71,7 @@ int Engine::popEvents (UiEvent* out, int max)
 }
 void Engine::midiSend (int64_t f, uint8_t a, uint8_t b, uint8_t c, int n)
 {
-    if (moN >= MON) return;
+    if (moN >= MON || G->s.outTo == 0) return;          // OUTPUT TO: DISABLED
     MidiOut& m = moq[moN++]; m.frame = f; m.b[0] = a; m.b[1] = b; m.b[2] = c; m.n = n;
 }
 int Engine::takeMidi (MidiOut* out, int max)
@@ -116,6 +116,7 @@ void Engine::play()
         emit (UiEvent::Row, song, songRow, 0);
     }
     restartTracks (now);
+    clockNext = (double) now;
     if (G->s.transSend) midiSend (now, 0xFA, 0, 0, 1);
     emit (UiEvent::Play, 1);
 }
@@ -835,8 +836,19 @@ void Engine::controller (int which, float v) { if (which >= 0 && which < 4) ctl[
 
 void Engine::midiIn (const uint8_t* b, int n)
 {
-    if (n < 1) return;
+    if (n < 1 || G->s.inFrom == 0) return;              // INPUT FROM: DISABLED
     const uint8_t st = b[0];
+    // MIDI clock in (24 PPQN): follows the tempo of the sending device; plugins follow the host instead
+    if (st == 0xF8)
+    {
+        if (! G->s.clockRecv || hostDriven) return;
+        if (lastClockIn >= 0)
+        {
+            const double d = (double) (now - lastClockIn);
+            if (d > 0) { clockInAvg = clockInN == 0 ? d : clockInAvg * 0.9 + d * 0.1; if (++clockInN >= 24) { const double b = sr * 60.0 / (clockInAvg * 24.0); if (b >= 30 && b <= 300 && std::abs (b - curBpm) > 0.05) curBpm = (float) b; } }
+        }
+        lastClockIn = now; return;
+    }
     // realtime: clock is followed through syncToHost in plugins; transport messages
     if (st == 0xFA && G->s.transRecv) { play(); return; }
     if (st == 0xFB && G->s.transRecv) { resume(); return; }
@@ -940,6 +952,13 @@ void Engine::render (float* L, float* R, int n, const float* inL, const float* i
         for (int t = 0; t < 16; ++t) { if (ts[t].arpRun) arpTick (t, now + m); if (ts[t].lrNote >= 0) liveRetrigTick (t, now + m); }
         updateTrackLfos ((float) m / (float) sr);
         mixBlock (off, m, inL ? inL + off : nullptr, inR ? inR + off : nullptr, L + off, R + off, auxL ? auxL + off : nullptr, auxR ? auxR + off : nullptr);
+        // MIDI clock out, 24 per quarter note while the sequencer runs (13.4.1 CLOCK SEND)
+        if (G->s.clockSend && playing && ! paused)
+        {
+            const double per = sr * 60.0 / (std::max (1.0f, bpm()) * 24.0);
+            if (clockNext < (double) now - per) clockNext = (double) now;
+            while (clockNext < (double) (now + m)) { midiSend ((int64_t) clockNext, 0xF8, 0, 0, 1); clockNext += per; }
+        }
         now += m; off += m;
     }
     if (++voiceEvCount >= 8)

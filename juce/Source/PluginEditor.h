@@ -14,6 +14,8 @@ public:
 private:
     void timerCallback() override;
     void sendHost (bool withLibrary);
+    void fileRequest (const juce::var& msg);
+    std::unique_ptr<juce::FileChooser> chooser;
     void emit (const juce::var& v) { web.emitEventIfBrowserIsVisible ("tphost", v); }
     std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);
     TetraphonProcessor& proc;

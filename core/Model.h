@@ -109,6 +109,7 @@ struct Settings
     int chan[16]; int autoCh = 14, fxCh = 0, pcInCh = 0, pcOutCh = 0;   // 0 = OFF / AUTO
     bool clockRecv = true, clockSend = false, transRecv = true, transSend = false, pcRecv = true, pcSend = false;
     bool recvNotes = true, recvCC = true;
+    int inFrom = 3, outTo = 3;          // PORT CONFIG INPUT FROM / OUTPUT TO: 0 DISABLED, 1 MIDI, 2 USB, 3 MIDI+USB (13.4.2)
     int usbOut = 0, usbL = 0, usbR = 0;   // 0 MAIN, 1 tracks L/R, 2 EXT (inputs), 3 OFF
     bool usbPost = true;
     bool quantLive = false;

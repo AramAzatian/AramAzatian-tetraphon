@@ -308,6 +308,7 @@ std::unique_ptr<Globals> parseGlobals (const Tables& T, const std::string& txt, 
             S.autoCh = m.value ("auto", 14); S.fxCh = m.value ("fx", 0); S.pcInCh = m.value ("pcin", 0); S.pcOutCh = m.value ("pcout", 0);
             S.clockRecv = m.value ("crx", 1) != 0; S.clockSend = m.value ("ctx", 0) != 0; S.transRecv = m.value ("trx", 1) != 0; S.transSend = m.value ("ttx", 0) != 0;
             S.pcRecv = m.value ("pcrx", 1) != 0; S.pcSend = m.value ("pctx", 0) != 0; S.recvNotes = m.value ("notes", 1) != 0; S.recvCC = m.value ("cc", 1) != 0;
+            S.inFrom = m.value ("in", 3); S.outTo = m.value ("out", 3);
         }
         if (j.contains ("usb")) { auto& u = j["usb"]; S.usbOut = u.value ("out", 0); S.usbL = u.value ("l", 0); S.usbR = u.value ("r", 0); S.usbPost = u.value ("post", 1) != 0; }
         if (j.contains ("pool") && j["pool"].is_array())

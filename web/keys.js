@@ -91,7 +91,10 @@ function levelItem() {
 function lockSteps() {
   const tr = curTrack();
   if ((S.rec === 'grid' || S.rec === 'step') && S.heldTrigs.length) return S.heldTrigs.map(i => { if (!tr.s[i]) tr.s[i] = { y: 2, l: {} }; return i; });
-  if (S.rec === 'live' && S.playing && S.knobDown) { const i = S.tpos[S.trk]; if (i >= 0) { if (!tr.s[i]) tr.s[i] = { y: 2, l: {} }; return [i]; } }
+  if (S.rec === 'live' && S.playing && S.knobDown) {
+    const i = S.tpos[S.trk];   // PARAM LIVE REC (13.7.8): ALL STEPS adds lock trigs, TRIG STEPS only locks existing trigs
+    if (i >= 0) { if (!tr.s[i]) { if (J.pers.plrec) return null; tr.s[i] = { y: 2, l: {} }; } return [i]; }
+  }
   if (S.held.has('page') && S.heldTrigsPage) return S.heldTrigsPage;
   return null;
 }
@@ -123,12 +126,17 @@ function stepOf(d, fast) {
   if (d.step) return d.step * (fast ? 8 : 1);
   const range = d.max - d.min; return fast ? Math.max(1, Math.round(range / 16)) : 1;
 }
-function encoderTurn(i, s, fast) {
+function encoderTurn(i, s, fast, func) {
   wake();
   if (S.menu && S.menu.knob) { S.menu.knob(i, s, fast); dirty = true; return; }
   const it = (S.menu && S.menu.knobs ? S.menu.knobs() : pageItems())[i]; if (!it) return;
   const d = it.def; let v = it.get();
-  if (fast && d.f === 'note') v += s * 12; else if (fast && d.f === 'dtime') { const L = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128]; v = s > 0 ? (L.find(x => x > v) ?? 128) : ([...L].reverse().find(x => x < v) ?? 1); }
+  if (d.f === 'note' && it.k === 'note' && !S.menu && !func) {
+    // NOTE PARAM (13.7.6): CHRO = turn chromatic, press+turn in KB SCALE steps; SCALE = the other way round
+    if (!!(J.pers.noteParam || 0) !== !!fast) { const sc = scaleNotes(), root = J.pers.kbRoot || 0; let n = v; do { n += s; } while (n >= 0 && n <= 127 && !sc.includes(((n - root) % 12 + 12) % 12)); v = n; }
+    else v += s;
+  }
+  else if (fast && d.f === 'note') v += s * 12; else if (fast && d.f === 'dtime') { const L = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128]; v = s > 0 ? (L.find(x => x > v) ?? 128) : ([...L].reverse().find(x => x < v) ?? 1); }
   else v += s * stepOf(d, fast);
   v = clamp(d.step ? Math.round(v / d.step) * d.step : Math.round(v), d.min, d.max);
   it.set(v); S.touch = { i, t: performance.now() + 1400 }; S.knobTouched = true; dirty = true;
@@ -185,7 +193,9 @@ function toggleTrig(i, lock) {
 function lenIndexFor(steps) { let best = 0, bd = 1e9; PJ.lenTable.forEach((L, i) => { if (L > 0 && Math.abs(L - steps) < bd) { bd = Math.abs(L - steps); best = i; } }); return best; }
 function recordNote(t, step, micro, note, vel) {
   const tr = pat().tr[t], snd = kit().tr[t]; let s = tr.s[step];
-  if (!J.pers.overdub && false) { }
+  // LIVE REC OVERDUB off (13.7.7): a new note replaces the trig that was there (its notes and locks)
+  if (s && s.y === 1 && !J.pers.overdub && S.rec === 'live' && !(S.recSeen && S.recSeen.has(t * 1000 + step))) { delete tr.s[step]; s = null; }
+  if (S.rec === 'live') { S.recSeen = S.recSeen || new Set(); S.recSeen.add(t * 1000 + step); clearTimeout(S.recSeenT); S.recSeenT = setTimeout(() => S.recSeen.clear(), 150); }
   if (!s || s.y === 2) { s = tr.s[step] = Object.assign({ l: {} }, s || {}, { y: 1, m: micro }); }
   const useNote = S.kb || S.trigMode !== 0;
   if (useNote) { if (s.n && s.n.length) { if (!s.n.find(x => x[0] === note)) s.n.push([note, vel, tr.tp.len, 0]); } else if (s.l.note != null && s.l.note !== note) { s.n = [[s.l.note, s.l.vel ?? vel, s.l.len ?? tr.tp.len, 0], [note, vel, tr.tp.len, 0]]; delete s.l.note; } else s.l.note = note; }
@@ -288,9 +298,19 @@ function randomizePage() {
   pop('PAGE RANDOMIZED');
 }
 function resetPage() { pageItems().forEach(it => { if (it) it.set(it.def.def); }); pop('PAGE RESET'); }
+// last saved state of the active pattern: the temp save, else the pattern in the last saved copy of the project
+function savedPattern() {
+  if (S.temp[J.cur]) return JSON.parse(S.temp[J.cur]);
+  const pj = LIB.projects[J.name]; const o = pj && (typeof pj === 'string' ? JSON.parse(pj) : pj);
+  return o && o.pats && o.pats[J.cur] ? o.pats[J.cur] : null;
+}
+function reloadPreset(t) {
+  const P = savedPattern(); if (!P) return pop('NO SAVED STATE');
+  kit().tr[t] = deep(P.kit.tr[t]); fixSound(kit().tr[t]); sendSound(t); if (!S.perf) syncPattern(true); pop('PRESET RELOADED T' + (t + 1));
+}
 function reloadPage() {
-  const s = S.temp[J.cur]; if (!s) return pop('NO SAVED STATE');
-  const P = JSON.parse(s), old = P.kit.tr[S.trk];
+  const P = savedPattern(); if (!P) return pop('NO SAVED STATE');
+  const old = P.kit.tr[S.trk];
   pageItems().forEach(it => { if (!it) return; if (S.grp === 'trig') it.set(P.tr[S.trk].tp[it.k]); else if (old.p[it.k] != null) it.set(old.p[it.k]); });
   pop('PAGE RELOADED');
 }
@@ -304,6 +324,14 @@ function trackNote(t) { return pat().tr[t].tp.note; }
 function keyDown(k) {
   wake(); S.held.add(k); dirty = true;
   if (S.naming && S.nameFin) { if (k === 'yes') S.nameFin(true); else if (k === 'no') S.nameFin(false); return; }
+  if (k === 'settings') S.setDownT = performance.now();
+  // [SETTINGS] held for a second + [TRIG 1-3]: LED intensity, + [TRIG 9]: LED backlight (13.7.1-2)
+  if (/^t\d+$/.test(k) && S.held.has('settings') && performance.now() - (S.setDownT || 0) > 600) {
+    const i = +k.slice(1);
+    if (i < 3) { J.pers.led = i; applySkin(); save(); pop('LED INTENSITY ' + (i + 1)); }
+    else if (i === 8) { J.pers.backlight = (J.pers.backlight ?? 1) ? 0 : 1; applySkin(); save(); pop('BACKLIGHT ' + (J.pers.backlight ? 'ON' : 'OFF')); }
+    return;
+  }
   if (S.menu && S.menu.key && S.menu.key(k, true) !== false) return;
   if (k === 'func') { S.func = true; return; }
   if (/^t\d+$/.test(k)) return trigDown(+k.slice(1));
@@ -317,13 +345,15 @@ function keyDown(k) {
   if (S.held.has('preset') && S.perf && k === 'no') { engineSend({ t: 'reloadKit' }); S.perfKit = deep(pat().kit); return pop('KIT RELOADED'); }
   if (S.held.has('preset') && S.perf && k === 'yes') return openKitSave();
   if (S.held.has('tempo') && k === 'yes') { J.metro.on = J.metro.on ? 0 : 1; syncGlobals(); return pop('METRONOME ' + (J.metro.on ? 'ON' : 'OFF')); }
+  if (S.held.has('trk') && k === 'no' && !S.trkSnap && [...S.held].some(x => /^t\d+$/.test(x))) return reloadPreset(S.trk);   // [TRK]+[TRIG]+[NO]
   if (S.held.has('trk') && k === 'no' && S.trkSnap) { const K = kit(); S.trkSnap.forEach((p, t) => { K.tr[t].p = p; sendSound(t); }); S.trkSnap = null; return pop('CONTROL ALL REVERTED'); }
   if (S.knobDown && S.knobDown.dataset.e != null && k === 'no') return knobReset(+S.knobDown.dataset.e);
   if (S.held.has('song') && S.songMode) { if (k === 'left') { S.rowLoop = !S.rowLoop; engineSend({ t: 'rowLoop', on: S.rowLoop ? 1 : 0 }); return pop(S.rowLoop ? 'ROW LOOP ON' : 'ROW LOOP OFF'); } if (k === 'up' || k === 'down') { S.songRow = Math.max(0, S.songRow + (k === 'up' ? -1 : 1)); engineSend({ t: 'songLoc', r: S.songRow }); return pop('SONG ROW ' + (S.songRow + 1)); } }
   if (S.held.has('ptn') && (k === 'left' || k === 'right')) { S.bank = clamp(S.bank + (k === 'left' ? -1 : 1), 0, 7); return pop('BANK ' + BANKS[S.bank]); }
   if ((S.held.has('ptn') || S.held.has('trk')) && (k === 'plus' || k === 'minus')) {
     const d = (k === 'plus' ? 1 : -1) * (F ? 12 : 1);
-    if (S.held.has('ptn')) { pat().kit.ptr = clamp(pat().kit.ptr + d, -36, 36); syncPattern(); return pop('PATTERN TRANSPOSE ' + pat().kit.ptr); }
+    // pattern transpose (10.12.8-9): shown while [PTN] is held, takes effect when it is released
+    if (S.held.has('ptn')) { S.ptrPend = clamp((S.ptrPend ?? pat().kit.ptr) + d, -36, 36); S.ptnUsed = true; return pop('PATTERN TRANSPOSE ' + (S.ptrPend > 0 ? '+' : '') + S.ptrPend, 5000); }
     curTrack().tt = clamp(curTrack().tt + d, -36, 36); syncPattern(); S.trkUsed = true; return pop('TRACK TRANSPOSE ' + curTrack().tt);
   }
   if (S.held.has('page') && S.rec && (k === 'left' || k === 'right')) { S.stepPage = clamp(S.stepPage + (k === 'left' ? -1 : 1), 0, Math.ceil(trackLen() / 16) - 1); S.pageUsed = true; return; }
@@ -363,7 +393,7 @@ function keyDown(k) {
     case 'rec': S.recUsed = false; return;
     case 'kb': S.kb = !S.kb; return;
     case 'preset': return openPresetMenu(); case 'settings': return openSettings(); case 'voice': return openVoice(); case 'tempo': return openTempo();
-    case 'note': return openNoteEdit(); case 'arp': return openArp();
+    case 'note': if ((J.pers.nedit || 0) === 1 && !S.rec && !S.held.has('rec')) return pop('NOTE EDIT: HOLD REC'); return openNoteEdit(); case 'arp': return openArp();
     case 'trk': S.trkUsed = false; S.trkSnap = null; return;
     case 'ptn': S.ptnBuf = []; return;
     case 'song': S.songBuf = false; return;
@@ -371,7 +401,7 @@ function keyDown(k) {
     case 'yes': return;
     case 'no': return;
     case 'left': case 'right': if (S.playing) { engineSend({ t: 'nudge', f: k === 'left' ? .9 : 1.1 }); } else if (S.rec === 'step') S.stepPos = clamp(S.stepPos + (k === 'left' ? -1 : 1), 0, trackLen() - 1); return;
-    case 'up': case 'down': if (S.kb) { S.kbOct = clamp(S.kbOct + (k === 'up' ? 1 : -1), -5, 4); pop('OCTAVE ' + S.kbOct); } else if (S.trigMode === 3) { S.poolPage = clamp(S.poolPage + (k === 'up' ? -1 : 1), 0, 7); pop('POOL ' + (S.poolPage * 16 + 1) + '-' + (S.poolPage * 16 + 16)); } return;
+    case 'up': case 'down': if (S.kb && !J.pers.udNav) { S.kbOct = clamp(S.kbOct + (k === 'up' ? 1 : -1), -5, 4); pop('OCTAVE ' + S.kbOct); } else if (S.trigMode === 3) { S.poolPage = clamp(S.poolPage + (k === 'up' ? -1 : 1), 0, 7); pop('POOL ' + (S.poolPage * 16 + 1) + '-' + (S.poolPage * 16 + 16)); } return;
     case 'plus': case 'minus': if (S.kb) { S.kbOct = clamp(S.kbOct + (k === 'plus' ? 1 : -1), -5, 4); pop('OCTAVE ' + (S.kbOct > 0 ? '+' : '') + S.kbOct); } return;
   }
   if (/^pg_/.test(k)) {
@@ -387,6 +417,7 @@ function keyUp(k) {
   if (/^t\d+$/.test(k)) return trigUp(+k.slice(1));
   if (/^pg_/.test(k)) S.showAll = false;
   if (k === 'rec' && !S.recUsed) { S.rec = S.rec ? null : 'grid'; if (!S.rec) engineSend({ t: 'rec', on: 0 }); S.heldTrigs = []; }
+  if (k === 'ptn' && S.ptrPend != null) { pat().kit.ptr = S.ptrPend; S.ptrPend = null; syncPattern(); pop('PATTERN TRANSPOSE ' + pat().kit.ptr); }
   if (k === 'ptn' && S.ptnBuf.length) { if (S.ptnBuf.length === 1) selectPattern(S.ptnBuf[0]); else setChain(S.ptnBuf); S.ptnBuf = []; }
   if (k === 'page') {
     if (S.rec === 'grid' && !S.pageUsed) { const np = Math.ceil(trackLen() / 16); S.stepPage = (S.stepPage + 1) % np; }
@@ -400,7 +431,11 @@ function keyUp(k) {
 }
 function trigDown(i) {
   const now = performance.now();
-  if (S.held.has('trk')) { selectTrack(i); S.trkUsed = true; return; }
+  if (S.held.has('trk')) {
+    S.trkUsed = true;
+    if ((J.pers.trkSel || 0) === 3 && !S.rec) { const n = trackNote(i); liveHeld[i] = { t: i, notes: [n] }; liveOn(i, n, 100); S.hit[i] = performance.now() + 120; return; }   // INVERTED
+    selectTrack(i); return;
+  }
   if (S.held.has('ptn')) { S.ptnBuf.push(S.bank * 16 + i); return; }
   if (S.held.has('song')) { S.songBuf = true; return selectSong(i); }
   if (S.held.has('page') && S.rec) { const np = Math.ceil(trackLen() / 16); if (i < np) S.stepPage = i; S.pageUsed = true; return; }
@@ -443,7 +478,13 @@ function playTrigKey(i, on) {
     else if (S.trigMode === 1) { notes = [trackNote(t)]; vel = i === 15 ? 127 : (i + 1) * 8; }
     else if (S.trigMode === 2) { notes = [trackNote(t)]; extra.rr = i; }
     else if (S.trigMode === 3) { notes = [trackNote(t)]; extra.pool = S.poolPage * 16 + i; if (!J.pool[extra.pool]) return; }
-    else { t = i; notes = [trackNote(i)]; }
+    else {
+      // TRK SELECT (13.7.9): NORMAL select + play, SILENT select only, MANUAL play only, INVERTED select only ([TRK]+[TRIG] plays)
+      const ts = J.pers.trkSel || 0;
+      if (ts === 0 || ts === 1 || ts === 3) { if (S.trk !== i) { S.trk = i; S.heldTrigs = []; engineSend({ t: 'trk', i }); } }
+      if (ts === 1 || ts === 3) { dirty = true; return; }
+      t = i; notes = [trackNote(i)];
+    }
     liveHeld[i] = { t, notes };
     notes.forEach(n => liveOn(t, n, vel, extra));
     S.hit[t] = performance.now() + 120;

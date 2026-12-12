@@ -224,6 +224,23 @@ static void testMidi()
 {
     std::printf ("[MIDI]\n");
     // MIDI machine track sends note on/off + program change + CC
+    // MIDI CLOCK SEND: 24 clocks per quarter note while playing (13.4.1); OUTPUT TO DISABLED silences all MIDI out (13.4.2)
+    {
+        Run r; r.load (0, pat (sound ("fmtone"), {0})); r.globals ({ {"bpm", 120}, {"midi", { {"ctx", 1}, {"ttx", 1} }} });
+        r.e->setBpm (120); r.e->play(); int clocks = 0, starts = 0; MidiOut mo[256];
+        r.render (2.0, 256, false, [&] (int64_t) { const int n = r.e->takeMidi (mo, 256); for (int i = 0; i < n; ++i) { clocks += mo[i].b[0] == 0xF8; starts += mo[i].b[0] == 0xFA; } });
+        CHECK (clocks >= 94 && clocks <= 97 && starts == 1, "clock send: 96 clocks in 2 s at 120 BPM (got %d, start %d)", clocks, starts);
+        Run q; q.load (0, pat (sound ("midi", "multi", { {"s0", 1} }), {0, 4, 8})); q.globals ({ {"midi", { {"out", 0}, {"ctx", 1} }} }); q.e->play();
+        int any = 0; q.render (1.0, 256, false, [&] (int64_t) { any += q.e->takeMidi (mo, 256); });
+        CHECK (any == 0, "OUTPUT TO DISABLED sends nothing (%d)", any);
+        Run u; u.globals ({ {"midi", { {"in", 0} }} }); const uint8_t on[3] = { 0x9D, 60, 100 }; u.e->midiIn (on, 3); u.render (0.2);
+        CHECK (u.count (UiEvent::Hit) == 0, "INPUT FROM DISABLED ignores notes");
+        Run c; c.globals ({ {"midi", { {"crx", 1} }} }); const uint8_t clk = 0xF8;
+        for (int i = 0; i < 96; ++i) { c.e->midiIn (&clk, 1); c.render (48000.0 * 60.0 / (100.0 * 24.0) / 48000.0, 64); }
+        CHECK (std::fabs (c.e->bpm() - 100.f) < 1.5f, "clock receive follows 100 BPM (got %.2f)", c.e->bpm());
+        Run s; const uint8_t cc[3] = { 0xB0, 74, 99 }; s.e->sendMidi (cc, 3); const int n = s.e->takeMidi (mo, 8);
+        CHECK (n == 1 && mo[0].b[1] == 74 && mo[0].b[2] == 99, "UI MIDI out (knob CC) passes through");
+    }
     { Run r; json s = sound ("midi", "multi", { {"s0", 1}, {"s3", 5}, {"mv1", 64}, {"mc1", 74} }); r.load (0, pat (s, {0})); r.e->play(); r.render (1.0); MidiOut mo[64]; int n = r.e->takeMidi (mo, 64);
       int on = 0, off = 0, pc = 0, cc = 0; for (int i = 0; i < n; ++i) { const int ty = mo[i].b[0] & 0xF0; on += ty == 0x90; off += ty == 0x80; pc += ty == 0xC0; cc += ty == 0xB0 && mo[i].b[1] == 74; }
       CHECK (on == 1 && off == 1, "MIDI track note on/off (%d/%d)", on, off); CHECK (pc == 1, "program change sent once"); CHECK (cc >= 1, "CC 74 sent"); }

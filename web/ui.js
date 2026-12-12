@@ -179,7 +179,8 @@ function updateLights() {
   const euc = tr.euc[0] ? euclidMask(tr) : null;
   for (let i = 0; i < 16; i++) {
     const e = $(`[data-k=t${i}]`); let c = '';
-    if (S.menu && S.menu.trigLights) c = S.menu.trigLights(i, blink);
+    if (S.testLed >= 0) c = i <= S.testLed ? 't-sel' : 't-dark';
+    else if (S.menu && S.menu.trigLights) c = S.menu.trigLights(i, blink);
     else if (S.mute) { const mm = S.mute === 'g' ? J.gm : P.pm, muted = (mm >> i) & 1, has = Object.keys(P.tr[i].s).length > 0, prep = S.mutePrep && (S.mutePrep >> i) & 1; c = (muted ? 't-off' : (S.mute === 'g' ? 't-gm' : 't-pm')) + (prep ? ' t-prep' : '') + (has && S.playing && muted && blink ? ' t-blink' : ''); }
     else if (S.held.has('trk')) c = i === S.trk ? 't-sel' : (S.hit[i] > now ? 't-hit' : '');
     else if (S.held.has('ptn')) { const p = S.bank * 16 + i; c = p === J.cur ? 't-sel' : J.pats[p] ? 't-has' : ''; if (S.queued === p && blink) c = 't-sel'; }
@@ -234,5 +235,5 @@ function bindKnobs() {
 function knobTurn(el, s, fast) {
   if (el.dataset.n === 'vol') { S.vol = clamp(S.vol + s * .02, 0, 1); setMasterVolume(S.vol * S.vol * 1.4); pop('MAIN VOLUME ' + Math.round(S.vol * 100)); return; }
   if (el.dataset.n === 'data') return dataTurn(s, fast);
-  encoderTurn(+el.dataset.e, s, fast || S.func);
+  encoderTurn(+el.dataset.e, s, fast || S.func, S.func);   // FUNC = value jump (6.2.1), shift / alt = pressed encoder
 }

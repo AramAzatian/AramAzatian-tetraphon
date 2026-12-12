@@ -39,7 +39,7 @@ endif()
 
 # the browser UI files, served to the WebView from memory
 juce_add_binary_data(TetraphonData SOURCES
-  ../web/index.html ../web/fonts.css ../web/model.js ../web/audio.js ../web/ui.js ../web/keys.js ../web/menus.js
+  ../web/index.html ../web/fonts.css ../web/model.js ../web/audio.js ../web/midi.js ../web/ui.js ../web/keys.js ../web/menus.js
   ../web/factory.js ../web/app.js ../web/params.json)
 set(TP_CORE ../core/Engine.cpp ../core/Synth.cpp ../core/Model.cpp)
 

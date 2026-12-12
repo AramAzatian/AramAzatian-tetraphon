@@ -5,6 +5,7 @@ let ctx = null, node = null, audioOn = false, onEngineEvents = null, onHostMsg =
 let midiAccess = null, midiOuts = [];
 
 function engineSend(o) {
+  if (typeof o === 'object' && typeof midiHook === 'function' && !midiHook(o)) return;   // MIDI destinations (midi.js)
   const s = typeof o === 'string' ? o : JSON.stringify(o);
   if (HOST) { window.__JUCE__.backend.emitEvent('tp', s); return; }
   if (node) node.port.postMessage(s); else pendingMsgs.push(s);

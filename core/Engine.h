@@ -71,6 +71,7 @@ public:
     void controller (int which, float v);        // 0 aftertouch, 1 mod wheel, 2 breath, 3 pitch bend (-1..1)
     void midiIn (const uint8_t* b, int n);
     int takeMidi (MidiOut* out, int max);
+    void sendMidi (const uint8_t* b, int n) { if (n >= 1 && n <= 3) midiSend (now, b[0], n > 1 ? b[1] : 0, n > 2 ? b[2] : 0, n); }   // UI: knob CC/NRPN, trig keys, mutes
 
     // ---- audio ----
     void render (float* L, float* R, int n, const float* inL = nullptr, const float* inR = nullptr, float* auxL = nullptr, float* auxR = nullptr);
@@ -152,6 +153,7 @@ private:
     int chain[64]; int chainN = 0, chainPos = 0;
     int song = -1, songRow = 0, songRep = 0, songNext = -1; bool songOn = false, rowLoop = false;
     double mNextT = 0; long mStep = 0; int patLoop = 0; long mCycleLen = 16;
+    double clockNext = 0; int64_t lastClockIn = -1; double clockInAvg = 0; int clockInN = 0;   // MIDI clock send / receive (13.4.1)
     float curBpm = 120, nudgeF = 1, hostBpm = 0; bool hostDriven = false, hostWasPlaying = false;
     uint16_t gmute = 0, pmute = 0, rowMute = 0; bool rowMuteOn = false;
     uint8_t pageLoop = 0;

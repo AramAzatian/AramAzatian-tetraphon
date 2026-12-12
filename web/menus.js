@@ -6,7 +6,8 @@ function libLoad() {
   try { const p = JSON.parse(localStorage.getItem('tp.presets') || 'null'); if (p) LIB.presets = p; } catch (e) { }
   try { const k = JSON.parse(localStorage.getItem('tp.kits') || 'null'); if (k) LIB.kits = k; } catch (e) { }
   try { LIB.projects = JSON.parse(localStorage.getItem('tp.projects') || '{}') || {}; } catch (e) { LIB.projects = {}; }
-  if (!LIB.presets.length) LIB.presets = factoryPresets();
+  let stored = null; try { stored = localStorage.getItem('tp.presets'); } catch (e) { }
+  if (stored == null && !LIB.presets.length) LIB.presets = factoryPresets();   // first start (an EMPTY RESET keeps it empty)
   while (LIB.presets.length < 2048) LIB.presets.push(null);
   while (LIB.kits.length < 128) LIB.kits.push(null);
 }
@@ -196,13 +197,23 @@ function openSettings() {
       { l: 'SYNC', sub: () => listMenu('SYNC', [boolItem('CLOCK RECEIVE', () => M.crx, v => { M.crx = v; syncGlobals(); }), boolItem('CLOCK SEND', () => M.ctx, v => { M.ctx = v; syncGlobals(); }),
         boolItem('TRANSPORT RECEIVE', () => M.trx, v => { M.trx = v; syncGlobals(); }), boolItem('TRANSPORT SEND', () => M.ttx, v => { M.ttx = v; syncGlobals(); }),
         boolItem('PRG CH RECEIVE', () => M.pcrx, v => { M.pcrx = v; syncGlobals(); }), boolItem('PRG CH SEND', () => M.pctx, v => { M.pctx = v; syncGlobals(); })]) },
-      { l: 'PORT CONFIG', sub: () => listMenu('PORT CONFIG', [boolItem('RECEIVE NOTES', () => M.notes, v => { M.notes = v; syncGlobals(); }), boolItem('RECEIVE CC/NRPN', () => M.cc, v => { M.cc = v; syncGlobals(); })]) },
+      { l: 'PORT CONFIG', sub: () => listMenu('PORT CONFIG', [
+        { l: 'TURBO SPEED', v: () => 'N/A', act: () => pop('NOT NEEDED IN SOFTWARE') },
+        optItem('INPUT FROM', ['DISABLED', 'MIDI', 'USB', 'MIDI+USB'], () => M.in ?? 3, v => { M.in = v; syncGlobals(); }),
+        optItem('OUTPUT TO', ['DISABLED', 'MIDI', 'USB', 'MIDI+USB'], () => M.out ?? 3, v => { M.out = v; syncGlobals(); }),
+        optItem('OUTPUT CH', ['AUTO CH', 'TRACK CH'], () => M.och || 0, v => { M.och = v; save(); }),
+        optItem('PARAM OUTPUT', ['CC', 'NRPN'], () => M.pout || 0, v => { M.pout = v; save(); }),
+        optItem('ENCODER DEST', ['INT', 'INT+EXT'], () => M.enc || 0, v => { M.enc = v; save(); }),
+        optItem('TRIG KEY DEST', ['INT', 'INT+EXT', 'EXT'], () => M.trig || 0, v => { M.trig = v; save(); }),
+        optItem('MUTE DEST', ['INT', 'INT+EXT', 'EXT'], () => M.mute || 0, v => { M.mute = v; save(); }),
+        boolItem('RECEIVE NOTES', () => M.notes, v => { M.notes = v; syncGlobals(); }), boolItem('RECEIVE CC/NRPN', () => M.cc, v => { M.cc = v; syncGlobals(); })]) },
       { l: 'CHANNELS', sub: () => listMenu('CHANNELS', () => [
         ...M.ch.map((c, t) => numItem('TRACK ' + (t + 1), 0, 16, () => M.ch[t], v => { M.ch[t] = v; syncGlobals(); }, v => v ? v : 'OFF')),
         numItem('FX CONTROL CH', 0, 16, () => M.fx, v => { M.fx = v; syncGlobals(); }, v => v ? v : 'OFF'),
         numItem('AUTO CHANNEL', 1, 16, () => M.auto, v => { M.auto = v; syncGlobals(); }),
         numItem('PROGRAM CHG IN CH', 0, 16, () => M.pcin, v => { M.pcin = v; syncGlobals(); }, v => v ? v : 'AUTO'),
         numItem('PROGRAM CHG OUT CH', 0, 16, () => M.pcout, v => { M.pcout = v; syncGlobals(); }, v => v ? v : 'AUTO')]) }]) },
+    { l: 'SYSEX DUMP', act: () => openSysex() },
     { l: 'AUDIO ROUTING', sub: () => listMenu('AUDIO ROUTING', [
       { l: 'TO MAIN', act: () => openMask('TO MAIN', () => J.toMain, v => { J.toMain = v; syncGlobals(); }, 20, ['DEL', 'REV', 'CHO', 'IN']) },
       { l: 'TO SEND FX', act: () => openMask('TO SEND FX', () => J.toFx, v => { J.toFx = v; syncGlobals(); }, 19, ['DEL>', 'CHO>', 'IN']) },
@@ -212,12 +223,27 @@ function openSettings() {
       optItem('PRE/POST FADER', ['PRE', 'POST'], () => J.usb.post, v => { J.usb.post = v; syncGlobals(); }),
       boolItem('EXT INPUT (BROWSER)', () => S.extIn ? 1 : 0, async v => { S.extIn = v && await enableInput(true); if (!v) enableInput(false); })]) },
     { l: 'PERSONALIZE', sub: () => listMenu('PERSONALIZE', [
+      optItem('LED INTENSITY', ['1', '2', '3'], () => J.pers.led ?? 2, v => { J.pers.led = v; applySkin(); save(); }),
+      boolItem('LED BACKLIGHT', () => J.pers.backlight ?? 1, v => { J.pers.backlight = v; applySkin(); save(); }),
       boolItem('REMEMBER SUBPAGE', () => J.pers.remember || 0, v => { J.pers.remember = v; save(); }),
+      optItem('U/D KEY MODE', ['KB OCT', 'NAV'], () => J.pers.udNav || 0, v => { J.pers.udNav = v; save(); }),
       boolItem('PAGE AUTOCOPY', () => J.pers.autocopy ?? 1, v => { J.pers.autocopy = v; save(); }),
+      optItem('NOTE PARAM', ['CHRO', 'SCALE'], () => J.pers.noteParam || 0, v => { J.pers.noteParam = v; save(); }),
+      boolItem('LIVE REC OVERDUB', () => J.pers.overdub || 0, v => { J.pers.overdub = v; save(); }),
+      optItem('PARAM LIVE REC', ['ALL STEPS', 'TRIG STEPS'], () => J.pers.plrec || 0, v => { J.pers.plrec = v; save(); }),
+      optItem('TRK SELECT', ['NORMAL', 'SILENT', 'MANUAL', 'INVERTED'], () => J.pers.trkSel || 0, v => { J.pers.trkSel = v; save(); }),
+      optItem('NOTE PREVIEW', ['ALWAYS', 'PAUSED', 'NEVER'], () => J.pers.nprev || 0, v => { J.pers.nprev = v; save(); }),
+      optItem('NOTE EDIT MENU', ['ANY', 'REC'], () => J.pers.nedit || 0, v => { J.pers.nedit = v; save(); }),
       boolItem('FOLLOW PLAYING PAGE', () => J.pers.follow ?? 1, v => { J.pers.follow = v; save(); }),
       optItem('SKIN', ['BLACK', 'DARK GREY', 'GREY', 'WHITE'], () => J.pers.skin || 0, v => { J.pers.skin = v; applySkin(); save(); })]) },
     { l: 'SYSTEM', sub: () => listMenu('SYSTEM', [
+      { l: 'USB CONFIG', v: () => HOST ? 'HOST' : 'BROWSER', act: () => pop(HOST ? 'AUDIO/MIDI COME FROM THE HOST' : 'WEB AUDIO + WEB MIDI') },
+      { l: 'FORMAT +DRIVE', sub: () => listMenu('FORMAT +DRIVE', [{ l: 'PROJ+PST+KIT', act: () => confirmBox('ERASE LIBRARY?', () => { LIB.presets = Array(2048).fill(null); LIB.kits = Array(128).fill(null); LIB.projects = {}; libSave('p'); libSave('k'); libSave('j'); pop('+DRIVE FORMATTED'); }) }]) },
       numItem('MASTER TUNE', 400, 480, () => J.mtune, v => { J.mtune = v; syncGlobals(); }, v => v + ' Hz'),
+      { l: 'STARTUP MENU', sub: () => listMenu('STARTUP MENU', [
+        { l: 'TEST MODE', act: () => runTestMode() },
+        { l: 'EMPTY RESET', act: () => confirmBox('EMPTY RESET?', () => { LIB.presets = Array(2048).fill(null); LIB.kits = Array(128).fill(null); LIB.projects = {}; libSave('p'); libSave('k'); libSave('j'); loadProject(newProject()); pop('EMPTY RESET DONE'); }) },
+        { l: 'FACTORY RESET', act: () => confirmBox('FACTORY RESET?', () => { factoryLibrary(); loadProject(demoProject()); pop('FACTORY RESET DONE'); }) }]) },
       { l: 'ABOUT', act: () => pop('TETRAPHON 0.1 · ' + (HOST ? 'NATIVE' : 'WEB/WASM'), 2500) }]) }
   ]));
 }
@@ -229,14 +255,43 @@ function openMask(title, get, set, bits, extra) {
   openMenu(m, true);
 }
 function knobScreenMask() { }
-function exportProject() {
-  const blob = new Blob([JSON.stringify(J)], { type: 'application/json' }), a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = (J.name || 'project').replace(/\W+/g, '_') + '.tetraphon.json'; a.click(); pop('EXPORTED');
+// files: browser download / file picker, or the native save / open dialogs of the app and plugin
+function saveFile(name, text) {
+  if (HOST) { engineSend({ t: 'saveFile', name, d: text }); return; }
+  const blob = new Blob([text], { type: 'application/json' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
 }
-function importProject() {
+function openFile(cb) {
+  if (HOST) { window.__hostFileCb = cb; engineSend({ t: 'openFile' }); return; }
   const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
-  i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(t => { try { loadProject(JSON.parse(t)); } catch (e) { pop('INVALID FILE'); } }); };
+  i.onchange = () => { const f = i.files[0]; if (f) f.text().then(cb); };
   i.click();
+}
+const fileName = (n, ext) => (n || 'untitled').replace(/\W+/g, '_') + ext;
+function exportProject() { saveFile(fileName(J.name || 'project', '.tetraphon.json'), JSON.stringify(J)); pop('EXPORTED'); }
+function importProject() { openFile(t => { try { const o = JSON.parse(t); if (!o.pats) throw 0; loadProject(o); } catch (e) { pop('INVALID FILE'); } }); }
+function factoryLibrary() { LIB.presets = factoryPresets(); while (LIB.presets.length < 2048) LIB.presets.push(null); LIB.kits = Array(128).fill(null); LIB.projects = {}; libSave(); }
+// STARTUP MENU TEST MODE (14.1): walks the keys / LEDs and plays every track once
+function runTestMode() {
+  closeAll(); let i = 0; pop('TEST MODE', 900);
+  const step = () => {
+    if (i >= 16) { S.testLed = -1; dirty = true; return pop('TEST MODE OK · ' + (window.TP_VOICES != null ? 'ENGINE RUNNING' : 'NO AUDIO'), 2500); }
+    S.testLed = i; const n = trackNote(i); liveOn(i, n, 100); S.hit[i] = performance.now() + 150; const t = i; setTimeout(() => liveOff(t, n), 140);
+    i++; dirty = true; setTimeout(step, 180);
+  };
+  step();
+}
+// SYSEX DUMP (13.5): backups of the project, a pattern or a preset as files
+function openSysex() {
+  const free = () => LIB.presets.findIndex(x => !x);
+  openMenu(listMenu('SYSEX DUMP', [
+    { l: 'SYSEX SEND', sub: () => listMenu('SYSEX SEND', [
+      { l: 'PROJECT', act: () => exportProject() },
+      { l: 'PATTERN ' + patName(J.cur), act: () => { saveFile(fileName('pattern_' + patName(J.cur) + '_' + (pat().name || ''), '.tpattern.json'), JSON.stringify({ type: 'pattern', d: pat() })); pop('PATTERN SENT'); } },
+      { l: 'PRESET T' + (S.trk + 1), act: () => { saveFile(fileName('preset_' + (curSound().name || 'preset'), '.tpreset.json'), JSON.stringify({ type: 'preset', d: curSound() })); pop('PRESET SENT'); } }]) },
+    { l: 'SYSEX RECEIVE', sub: () => listMenu('SYSEX RECEIVE', [
+      { l: 'PATTERN TO ' + patName(J.cur), act: () => openFile(t => { try { const o = JSON.parse(t); if (o.type !== 'pattern') throw 0; J.pats[J.cur] = fixPattern(o.d); syncPattern(true); pop('PATTERN RECEIVED'); } catch (e) { pop('INVALID FILE'); } }) },
+      { l: 'PRESET ANYWHERE', v: () => (LIB.presets.filter(x => !x).length) + ' FREE', act: () => openFile(t => { try { const o = JSON.parse(t); if (o.type !== 'preset') throw 0; const i = free(); if (i < 0) return pop('LIBRARY FULL'); LIB.presets[i] = fixSound(o.d); libSave('p'); pop('PRESET → SLOT ' + (i + 1)); } catch (e) { pop('INVALID FILE'); } }) }]) }]), true);
 }
 
 // ---------------------------------------------------------------- VOICE SETUP (10.7)
@@ -274,8 +329,13 @@ function openTempo() {
 }
 
 // ---------------------------------------------------------------- NOTE EDIT (10.12 / NOTE EDIT menu)
+// NOTE PREVIEW (13.7.10): ALWAYS, PAUSED (only while the sequencer is stopped / paused), NEVER
+function notePreview(n, v) {
+  const m = J.pers.nprev || 0; if (m === 2 || (m === 1 && S.playing && !S.paused)) return;
+  liveOn(S.trk, n, v); setTimeout(() => liveOff(S.trk, n), 250);
+}
 function openNoteEdit() {
-  const st = { step: Math.max(0, S.tpos[S.trk] >= 0 && !S.playing ? S.tpos[S.trk] : S.heldTrigs[0] ?? S.stepPage * 16), row: 0 };
+  const st = { step: Math.max(0, S.heldTrigs.length ? S.heldTrigs[0] : S.tpos[S.trk] >= 0 && !S.playing ? S.tpos[S.trk] : S.stepPage * 16), row: 0 };
   const tr = () => curTrack();
   const notesOf = (i, make) => {
     const s = tr().s[i]; if (!s) return make ? (tr().s[i] = { y: 1, l: {}, n: [[tr().tp.note, tr().tp.vel, tr().tp.len, 0]] }).n : [];
@@ -285,13 +345,14 @@ function openNoteEdit() {
     return s.y === 1 ? one : [];
   };
   const cur = () => notesOf(st.step, false)[st.row];
+  const row = () => { const n = notesOf(st.step, true); st.row = clamp(st.row, 0, n.length - 1); return n[st.row]; };   // the step may have changed under the cursor
   const m = {
     title: 'NOTE EDIT',
     knobs: () => [
-      kv('NOTE', 0, 127, () => cur() ? cur()[0] : 0, v => { const n = notesOf(st.step, true); n[st.row][0] = v; syncPattern(); liveOn(S.trk, v, 90); setTimeout(() => liveOff(S.trk, v), 200); }, noteName),
-      kv('VEL', 1, 127, () => cur() ? cur()[1] : 100, v => { notesOf(st.step, true)[st.row][1] = v; syncPattern(); }),
-      Object.assign(kv('LEN', 0, 127, () => cur() ? cur()[2] : 14, v => { notesOf(st.step, true)[st.row][2] = v; syncPattern(); }), { fmt: v => fmt(PD.len, v) }),
-      kv('µTIME', -23, 23, () => cur() ? cur()[3] : 0, v => { notesOf(st.step, true)[st.row][3] = v; syncPattern(); }, v => (v > 0 ? '+' : '') + v), null, null, null, null],
+      kv('NOTE', 0, 127, () => cur() ? cur()[0] : 0, v => { row()[0] = v; syncPattern(); notePreview(v, 90); }, noteName),
+      kv('VEL', 1, 127, () => cur() ? cur()[1] : 100, v => { row()[1] = v; syncPattern(); }),
+      Object.assign(kv('LEN', 0, 127, () => cur() ? cur()[2] : 14, v => { row()[2] = v; syncPattern(); }), { fmt: v => fmt(PD.len, v) }),
+      kv('µTIME', -23, 23, () => cur() ? cur()[3] : 0, v => { row()[3] = v; syncPattern(); }, v => (v > 0 ? '+' : '') + v), null, null, null, null],
     draw: () => {
       drawTop(); inv(0, 15, W, 12); txt('NOTE EDIT · STEP ' + (st.step + 1) + ' · T' + (S.trk + 1), 4, 24, 8, 'left', '#000', 700);
       const L = notesOf(st.step, false);
@@ -310,7 +371,7 @@ function openNoteEdit() {
       if (k === 'down') { if (S.func) { const a = notesOf(st.step, true); if (a.length && a.length < 8 && L.length) { const b = a[st.row]; a.splice(st.row + 1, 0, [clamp(b[0] - 3, 0, 127), b[1], b[2], b[3]]); st.row++; } syncPattern(); } else st.row = Math.min(L.length - 1, st.row + 1); return true; }
       if (k === 'no') { closeMenu(); return true; }
       if (k === 'yes') { L.forEach(x => { liveOn(S.trk, x[0], x[1]); setTimeout(() => liveOff(S.trk, x[0]), 300); }); return true; }
-      if (/^t\d+$/.test(k) && S.kb) { const nn = kbNoteFor(+k.slice(1)); if (nn != null) { const a = notesOf(st.step, true); if (!a.find(x => x[0] === nn) && a.length < 8) a.push([nn, 100, tr().tp.len, 0]); syncPattern(); liveOn(S.trk, nn, 100); setTimeout(() => liveOff(S.trk, nn), 250); } return true; }
+      if (/^t\d+$/.test(k) && S.kb) { const nn = kbNoteFor(+k.slice(1)); if (nn != null) { const a = notesOf(st.step, true); if (!a.find(x => x[0] === nn) && a.length < 8) a.push([nn, 100, tr().tp.len, 0]); syncPattern(); notePreview(nn, 100); } return true; }
       if (/^pg_/.test(k)) { closeAll(); return false; }
       return false;
     }
