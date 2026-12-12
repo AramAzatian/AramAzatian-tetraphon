@@ -82,7 +82,7 @@ let lastDraw = 0, lastGrid = 0;
 function loop(t) {
   requestAnimationFrame(loop);
   if (t - lastDraw < 30) return; lastDraw = t;
-  if (!S.saver && performance.now() - S.lastInput > 5 * 60000 && !S.playing) { S.saver = true; dirty = true; }
+  { const idle = performance.now() - S.lastInput; if (S.saver !== 'off' && idle > 60 * 60000) { S.saver = 'off'; dirty = true; } else if (!S.saver && idle > 5 * 60000) { S.saver = 'dim'; dirty = true; } }   // screen saver: dim 5 min, off 60 min
   drawScreen(); updateLights(); updateKnobs();
   if ($('#gpop').classList.contains('on') && S.playing && t - lastGrid > 120) { lastGrid = t; renderGrid(); }
 }
@@ -100,7 +100,7 @@ async function boot() {
   onEngineEvents = onEvents;
   onHostMsg = h => {
     if (h.state && !h.applied) { try { J = fixProject(JSON.parse(h.state)); applySkin(); syncAll(); } catch (e) { } }
-    if (h.lib) { try { const o = JSON.parse(h.lib); if (o.presets) { LIB.presets = o.presets; while (LIB.presets.length < 2048) LIB.presets.push(null); } if (o.kits) { LIB.kits = o.kits; while (LIB.kits.length < 128) LIB.kits.push(null); } if (o.projects) LIB.projects = o.projects; } catch (e) { } }
+    if (h.lib) { try { const o = JSON.parse(h.lib); if (o.presets) { LIB.presets = o.presets; while (LIB.presets.length < 2048) LIB.presets.push(null); } if (o.kits) { LIB.kits = o.kits; while (LIB.kits.length < 128) LIB.kits.push(null); } if (o.projects) LIB.projects = o.projects; if (o.pprot) LIB.pprot = o.pprot; } catch (e) { } }
     if (h.transport != null) { S.playing = !!h.transport; }
     if (h.midi && window.onMidiIn) h.midi.forEach(b => window.onMidiIn(b));
     if (h.file != null && window.__hostFileCb) { const cb = window.__hostFileCb; window.__hostFileCb = null; cb(h.file); }

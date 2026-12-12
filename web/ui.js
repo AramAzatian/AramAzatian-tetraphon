@@ -91,19 +91,20 @@ function drawScreen() {
   const scr = $('#screen'); if (!sc) sc = scr.getContext('2d');
   const k = scr.width / W;
   sc.setTransform(k, 0, 0, k, 0, 0); sc.fillStyle = '#000'; sc.fillRect(0, 0, W, HH); sc.lineJoin = sc.lineCap = 'round';
-  if (S.saver) return;
+  if (S.saver === 'off') return;
   const scrn = S.menu ? S.menu : null;
-  if (scrn && scrn.draw) { scrn.draw(); drawPopup(); return; }
+  if (scrn && scrn.draw) { scrn.draw(); drawPopup(); if (S.saver) { sc.fillStyle = 'rgba(0,0,0,.72)'; sc.fillRect(0, 0, W, HH); } return; }
   drawTop();
   if (scrn) drawMenu(scrn); else drawPage();
   drawPopup();
+  if (S.saver) { sc.fillStyle = 'rgba(0,0,0,.72)'; sc.fillRect(0, 0, W, HH); }
 }
 function drawTop() {
   const P = pat();
   // bank/pattern (blinks yellow-ish when a pattern is cued)
   const cue = S.queued >= 0 && S.playing && (performance.now() / 300 | 0) % 2;
   frame(0, 0, 26, 12); txt(S.songMode ? 'S' + String(J.song + 1).padStart(2, '0') : patName(cue ? S.queued : J.cur), 13, 9.5, 8, 'center', '#fff', 600);
-  txt((P.name || '').slice(0, 10), 30, 9.5, 7.5, 'left', '#bbb');
+  txt((S.perf && (performance.now() / 400 | 0) % 2 ? 'P ' : '') + (P.name || '').slice(0, 10), 30, 9.5, 7.5, 'left', S.perf ? '#fff' : '#bbb');
   const modes = [];
   if (S.rec === 'grid') modes.push('GRID'); else if (S.rec === 'live') modes.push(S.recQ ? 'LIVE·Q' : 'LIVE'); else if (S.rec === 'step') modes.push('STEP');
   if (S.kb) modes.push('KB'); if (S.mute) modes.push(S.mute === 'g' ? 'G.MUTE' : 'P.MUTE');
@@ -142,10 +143,17 @@ function drawPage() {
     else sc.arc(cx, y + 24, 11, Math.PI * .75, Math.PI * .75 + Math.PI * 1.5 * clamp(t, 0, 1));
     sc.stroke(); sc.lineWidth = 1;
     const s = it.fmt ? it.fmt(v) : fmt(d, v, curSound());
-    if (hot || S.showAll) { inv(cx - 27, y + 31, 54, 11); txt(s, cx, y + 40, 7.5, 'center', '#000', 700); }
+    const pend = S.selPend && S.selPend.k === it.k;
+    if (pend) { if ((performance.now() / 250 | 0) % 2) { inv(cx - 27, y + 31, 54, 11); txt(s, cx, y + 40, 7.5, 'center', '#000', 700); } else txt(s, cx, y + 40, 7, 'center', '#ddd'); }
+    else if (hot || S.showAll) { inv(cx - 27, y + 31, 54, 11); txt(s, cx, y + 40, 7.5, 'center', '#000', 700); }
     else txt(s, cx, y + 40, 7, 'center', '#ddd');
   });
-  if (S.heldTrigs.length) { inv(22, 134, 110, 9); txt('LOCK STEP ' + S.heldTrigs.map(x => x + 1).join(',').slice(0, 18), 24, 141.5, 6.5, 'left', '#000', 700); }
+  if (S.heldTrigs.length) {
+    inv(22, 134, 110, 9); txt('LOCK STEP ' + S.heldTrigs.map(x => x + 1).join(',').slice(0, 18), 24, 141.5, 6.5, 'left', '#000', 700);
+    const st = curTrack().s[S.heldTrigs[0]];   // assigned preset lock (10.12.2)
+    if (st && st.p != null && st.p >= 0 || S.plock) { const pi = S.plock ? S.plock.i : st.p; inv(136, 134, 118, 9); txt(pi >= 0 && J.pool[pi] ? 'PRESET ' + (pi + 1) + ' ' + J.pool[pi].name.slice(0, 12) : 'PRESET: TRACK', 138, 141.5, 6.5, 'left', '#000', 700); }
+  }
+  if (S.learn) { inv(40, 50, 176, 30); txt('MIDI LEARN', 128, 63, 9, 'center', '#000', 700); txt('SEND A CC · NO TWICE CANCELS', 128, 75, 7, 'center', '#000'); }
 }
 function drawMenu(m) {
   inv(0, 15, W, 12); txt(m.title, 4, 24, 8, 'left', '#000', 700); if (m.hint) txt(m.hint, 252, 24, 7, 'right', '#000');
@@ -171,7 +179,8 @@ function pop(m, ms = 1300) { S.pop = m; S.popT = performance.now() + ms; dirty =
 // ---------------------------------------------------------------- LEDs / key lights
 function updateLights() {
   const P = pat(), tr = P.tr[S.trk], now = performance.now(), blink = (now / 250 | 0) % 2;
-  document.querySelectorAll('.k.pk').forEach(e => e.classList.toggle('on', e.dataset.k === 'pg_' + S.grp));
+  const lg = new Set(); if (S.heldTrigs.length && S.rec) { const st = tr.s[S.heldTrigs[0]]; if (st && st.l) Object.keys(st.l).forEach(k => lg.add(lockGroup(k))); }
+  document.querySelectorAll('.k.pk').forEach(e => { e.classList.toggle('on', e.dataset.k === 'pg_' + S.grp); e.classList.toggle('lk', lg.has(e.dataset.k.slice(3))); });
   setOn('func', S.func); setOn('kb', S.kb); setOn('rec', !!S.rec && (S.rec !== 'step' || blink)); setOn('play', S.playing && !S.paused); setOn('arp', curSound().arp.m > 0);
   setOn('trk', !!S.mute); setOn('song', S.songMode); setOn('page', S.fill); setOn('preset', S.perf);
   const tl = P.mode === 1 ? tr.len : P.len, np = Math.ceil(tl / 16), playPage = S.tpos[S.trk] >= 0 ? (S.tpos[S.trk] / 16 | 0) : -1;
@@ -183,10 +192,18 @@ function updateLights() {
     else if (S.menu && S.menu.trigLights) c = S.menu.trigLights(i, blink);
     else if (S.mute) { const mm = S.mute === 'g' ? J.gm : P.pm, muted = (mm >> i) & 1, has = Object.keys(P.tr[i].s).length > 0, prep = S.mutePrep && (S.mutePrep >> i) & 1; c = (muted ? 't-off' : (S.mute === 'g' ? 't-gm' : 't-pm')) + (prep ? ' t-prep' : '') + (has && S.playing && muted && blink ? ' t-blink' : ''); }
     else if (S.held.has('trk')) c = i === S.trk ? 't-sel' : (S.hit[i] > now ? 't-hit' : '');
+    else if (S.ptnMode || S.lchain) { const p = S.bank * 16 + i; c = p === J.cur ? 't-sel' : J.pats[p] && !J.pats[p].empty ? 't-has' : ''; if (S.queued === p && blink) c = 't-sel'; }
     else if (S.held.has('ptn')) { const p = S.bank * 16 + i; c = p === J.cur ? 't-sel' : J.pats[p] ? 't-has' : ''; if (S.queued === p && blink) c = 't-sel'; }
     else if (S.held.has('song')) c = i === J.song && S.songMode ? 't-sel' : J.songs[i] ? 't-has' : '';
+    else if (S.held.has('page') && S.rec) { const mp = S.mpos >= 0 ? (S.mpos >> 4) : -1; c = i < 8 ? (i < np ? (i === S.stepPage ? 't-sel' : 't-has') + (S.playing && mp === i && blink ? ' t-ph' : '') : '') : (i - 8 < np ? ((S.pageLoop >> (i - 8) & 1) ? 't-gm' : 't-has') + (playPage === i - 8 && blink ? ' t-ph' : '') : ''); }
     else if (S.held.has('page')) c = i < np ? (i === S.stepPage ? 't-sel' : 't-has') : '';
-    else if (S.kb && S.trigMode === 0) { const kn = kbNoteFor(i); c = kn == null ? 't-dark' : (S.kbDown && S.kbDown.has(i) ? 't-note' : 't-key' + (kn % 12 === (J.pers.kbRoot || 0) ? ' t-root' : '')); }
+    else if (S.kb && S.trigMode === 0) {
+      const K = kbs(), kn = kbNoteFor(i);
+      if (K.fold >= 2) c = S.kbDown && S.kbDown.has(i) ? 't-note' : '';                         // chord modes: keys are not lit (8.5.2)
+      else if (kn == null) c = 't-dark';
+      else { const dup = K.fold === 1 && [...Array(16).keys()].some(j => j !== i && kbNoteFor(j) % 12 === kn % 12);   // FOLDED: blue = octave duplicates
+        c = S.kbDown && S.kbDown.has(i) ? 't-note' : 't-key' + (dup ? ' t-blue' : kn % 12 === K.root ? ' t-root' : ''); }
+    }
     else if (S.rec) {
       const si = S.stepPage * 16 + i, st = tr.s[si];
       if (si >= tl) c = 't-dark';
@@ -197,10 +214,17 @@ function updateLights() {
     } else if (S.trigMode === 1 || S.trigMode === 2) c = 't-key';
     else if (S.trigMode === 3) c = J.pool[S.poolPage * 16 + i] ? 't-key' : 't-dark';
     else { c = (i === S.trk ? 't-cur ' : '') + (S.hit[i] > now ? 't-hit' : ''); if (S.playing && !S.rec && S.mpos >= 0 && (S.mpos % 16) === i) c += ' t-ph'; }
+    if (S.erase && S.erase.has(i)) c = 't-sel';
     if (e.__c !== c) { e.__c = c; e.className = 'k tr ' + c; }
   }
   // +/- show keyboard octave
   ['plus', 'minus'].forEach(k => { const e = $(`[data-k=${k}]`), o = S.kbOct; e.dataset.oct = S.kb && ((k === 'plus' && o > 0) || (k === 'minus' && o < 0)) ? Math.min(5, Math.abs(o)) : ''; });
+}
+function lockGroup(k) {
+  if (PJ.trig.flat().some(p => p && p.k === k) || PJ.midiTrig.flat().some(p => p && p.k === k)) return 'trig';
+  if (/^s\d+$/.test(k)) return 'syn'; if (/^l\d/.test(k)) return 'mod';
+  if (/^(mv|mc)\d+$/.test(k)) return +k.slice(2) <= 8 ? 'fltr' : 'amp';
+  if (PJ.fx.some(p => p && p.k === k)) return 'fx'; if (PJ.amp.some(p => p && p.k === k)) return 'amp'; return 'fltr';
 }
 function setOn(k, on) { const e = $(`[data-k=${k}]`); if (e) e.classList.toggle('on', !!on); }
 
@@ -220,14 +244,16 @@ function updateKnobs() {
 function bindKnobs() {
   document.querySelectorAll('.knob').forEach(el => {
     let last = 0, acc = 0;
-    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); last = e.clientY; acc = 0; S.knobDown = el; wake(); });
+    let moved = 0, t0 = 0, holdT = 0;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); last = e.clientY; acc = 0; moved = 0; t0 = performance.now(); S.knobDown = el; wake();
+      clearTimeout(holdT); if (el.dataset.e != null) holdT = setTimeout(() => { if (moved < 4) { moved = 99; knobHold(+el.dataset.e); } }, 700); });
     el.addEventListener('pointermove', e => {
       if (!el.hasPointerCapture(e.pointerId)) return;
-      const d = (last - e.clientY); last = e.clientY; acc += d;
+      const d = (last - e.clientY); last = e.clientY; acc += d; moved += Math.abs(d);
       const step = e.shiftKey || S.knobPress ? 2 : 5;
       while (Math.abs(acc) >= step) { const s = Math.sign(acc); acc -= s * step; knobTurn(el, s, e.altKey || e.shiftKey); }
     });
-    el.addEventListener('pointerup', e => { el.releasePointerCapture(e.pointerId); S.knobDown = null; });
+    el.addEventListener('pointerup', e => { el.releasePointerCapture(e.pointerId); S.knobDown = null; clearTimeout(holdT); if (el.dataset.e != null && moved < 4 && performance.now() - t0 < 600) knobPress(+el.dataset.e); });
     el.addEventListener('wheel', e => { e.preventDefault(); wake(); knobTurn(el, e.deltaY < 0 ? 1 : -1, e.shiftKey); }, { passive: false });
     el.addEventListener('dblclick', e => { if (el.dataset.e != null) knobReset(+el.dataset.e); });
   });

@@ -127,7 +127,7 @@ public:
                 case SongCue: eng.songCue (c.a); break;
                 case RowLoop: eng.songRowLoop (c.a != 0); break;
                 case SongLoc: eng.songLocate (c.a); break;
-                case Fill: eng.setFill (c.a != 0); break;
+                case Fill: eng.setFill (c.a); break;
                 case Mutes: eng.setMutes ((uint16_t) c.a, (uint16_t) c.b); break;
                 case PageLoop: eng.setPageLoop ((uint8_t) c.a); break;
                 case Bpm: eng.setBpm (c.v); break;

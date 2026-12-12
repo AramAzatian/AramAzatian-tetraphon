@@ -135,7 +135,7 @@ void Engine::resume()
 void Engine::stop()
 {
     const bool was = playing;
-    playing = false; paused = false; qn = 0;
+    playing = false; paused = false; qn = 0; if (fillArm) { fillArm = 0; fill = false; }
     for (auto& v : voices) if (v.active && v.gate) synth->noteOff (v);
     for (int t = 0; t < 16; ++t) { ts[t].nheld = 0; ts[t].arpRun = false; ts[t].uiStep = -1;
         for (int k = 0; k < ts[t].nMidiNotes; ++k) midiSend (now, (uint8_t) (0x80 | ts[t].midiCh), (uint8_t) ts[t].midiNote[k], 0);
@@ -189,6 +189,7 @@ void Engine::songLocate (int row)
 void Engine::switchPattern (int i)
 {
     cur = i; queued = -1; patLoop = 0;
+    if (G->s.pcSend) midiSend (now, (uint8_t) (0xC0 | ((G->s.pcOutCh ? G->s.pcOutCh : G->s.autoCh) - 1)), (uint8_t) i, 0, 2);   // PRG CH SEND (13.4.1)
     if (! performKit) kit = pats[i]->kit;
     const SongRow* row = (songOn && song >= 0 && songRow < (int) G->songs[song].rows.size()) ? &G->songs[song].rows[(size_t) songRow] : nullptr;
     if (! hostDriven)
@@ -260,13 +261,21 @@ void Engine::advanceMaster()
         {
             const int nx = nextChainOrSong (true);
             if (nx == -2) { stop(); return; }
-            if (nx >= 0) { switchPattern (nx); restartTracks ((int64_t) mNextT); return; }
+            if (nx >= 0) { switchPattern (nx); restartTracks ((int64_t) mNextT); fillCycle(); return; }
         }
         mStep = 0; ++patLoop;
         if (P.mode == 0) for (auto& s : ts) { s.step = 0; s.loops++; }
+        fillCycle();
     }
     // PER TRACK mode: RESET restarts all tracks every rst steps
     if (P.mode == 1 && P.rst > 0 && mStep > 0 && mStep % P.rst == 0) for (auto& s : ts) { s.step = 0; s.loops++; }
+}
+
+// FILL for one cycle: armed by [YES]+[PAGE], becomes active when the pattern loops and ends at the next loop
+void Engine::fillCycle()
+{
+    if (fillArm == 1) { fill = true; fillArm = 2; emit (UiEvent::FillSt, 1); }
+    else if (fillArm == 2) { fill = false; fillArm = 0; emit (UiEvent::FillSt, 0); }
 }
 
 void Engine::locate (double steps)
@@ -867,9 +876,13 @@ void Engine::midiIn (const uint8_t* b, int n)
     if (ty == 0xE0) { controller (3, (float) ((d2 << 7 | d1) - 8192) / 8192.f); return; }
     if (ty == 0xD0) { controller (0, (float) d1 / 127.f); return; }
     if (ty == 0xB0) { if (d1 == 1) controller (1, (float) d2 / 127.f); else if (d1 == 2) controller (2, (float) d2 / 127.f); return; }
+    // tap tempo: note C0 on the FX CONTROL channel (7.5.1)
+    if (ty == 0x90 && d2 > 0 && d1 == 0 && G->s.fxCh > 0 && ch == G->s.fxCh) { emit (UiEvent::Tap, 0); return; }
     if ((ty == 0x90 || ty == 0x80) && G->s.recvNotes)
     {
         const bool on = ty == 0x90 && d2 > 0;
+        // notes on the auto channel are also reported to the UI: grid / step recording, NOTE EDIT, CHORD MEMORY LEARN
+        if (ch == G->s.autoCh) emit (UiEvent::ExtNote, d1, d2, on ? 1 : 0);
         if (ch == G->s.autoCh)
         {
             // auto channel: notes 0-15 trig tracks 1-16, notes 16-84 play the active track chromatically (8.4)

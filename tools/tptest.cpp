@@ -155,6 +155,8 @@ static void testSequencer()
         int cf = 0; // FILL trig condition (separate parameter)
         Run r3; r3.load (0, pat (sound ("fmtone"), {0, 8}, { {"fill", 1} })); r3.e->play(); r3.render (2.0); CHECK (r3.count (UiEvent::Hit) == cf, "FILL trigs silent without fill");
         Run r4; r4.load (0, pat (sound ("fmtone"), {0, 8}, { {"fill", 1} })); r4.e->setFill (true); r4.e->play(); r4.render (2.0); CHECK (r4.count (UiEvent::Hit) == 2, "FILL trigs play with fill (got %d)", r4.count (UiEvent::Hit));
+        Run r5; r5.load (0, pat (sound ("fmtone"), {0}, { {"fill", 1} })); r5.e->setFill (2); r5.e->play(); r5.render (6.5);
+        CHECK (r5.count (UiEvent::Hit) == 1 && r5.count (UiEvent::FillSt) == 2, "[YES]+[PAGE] FILL lasts exactly one pattern cycle (hits %d, fill events %d)", r5.count (UiEvent::Hit), r5.count (UiEvent::FillSt));
     }
     // retrigs: 1/16 rate over 1 step -> ...
     { Run r; r.load (0, pat (sound ("fmtone"), {0}, { {"rtrg", 1}, {"rate", 11}, {"rlen", 30} })); r.e->play(); r.render (2.0); CHECK (r.count (UiEvent::Hit) > 2, "retrigs produce several hits (got %d)", r.count (UiEvent::Hit)); }
@@ -240,6 +242,9 @@ static void testMidi()
         Run c; c.globals ({ {"midi", { {"crx", 1} }} }); const uint8_t clk = 0xF8;
         for (int i = 0; i < 96; ++i) { c.e->midiIn (&clk, 1); c.render (48000.0 * 60.0 / (100.0 * 24.0) / 48000.0, 64); }
         CHECK (std::fabs (c.e->bpm() - 100.f) < 1.5f, "clock receive follows 100 BPM (got %.2f)", c.e->bpm());
+        { Run p; p.globals ({ {"midi", { {"pctx", 1}, {"pcout", 5} }} }); p.e->selectPattern (3, false); MidiOut m2[8]; const int k = p.e->takeMidi (m2, 8); CHECK (k >= 1 && m2[0].b[0] == 0xC4 && m2[0].b[1] == 3, "PRG CH SEND on pattern change (ch 5, prg 3)"); }
+        { Run p; p.globals ({ {"midi", { {"fx", 16} }} }); const uint8_t c0[3] = { 0x9F, 0, 100 }; p.e->midiIn (c0, 3); p.render (0.05); CHECK (p.count (UiEvent::Tap) == 1, "note C0 on FX CONTROL channel taps the tempo"); }
+        { Run p; const uint8_t on[3] = { 0x9D, 64, 90 }; p.e->midiIn (on, 3); p.render (0.05); bool ok = false; for (auto& x : p.ev) if (x.type == UiEvent::ExtNote && x.a == 64 && x.b == 90 && x.c == 1) ok = true; CHECK (ok, "auto channel notes are reported to the UI (recording, NOTE EDIT)"); }
         Run s; const uint8_t cc[3] = { 0xB0, 74, 99 }; s.e->sendMidi (cc, 3); const int n = s.e->takeMidi (mo, 8);
         CHECK (n == 1 && mo[0].b[1] == 74 && mo[0].b[2] == 99, "UI MIDI out (knob CC) passes through");
     }

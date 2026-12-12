@@ -12,7 +12,7 @@ namespace tp {
 
 struct UiEvent
 {
-    enum Type : int { Step, Master, Hit, Pat, Row, End, Rec, RecOff, Voices, Meter, Beat, Play };
+    enum Type : int { Step, Master, Hit, Pat, Row, End, Rec, RecOff, Voices, Meter, Beat, Play, FillSt, ExtNote, Tap };
     Type type; int a = 0, b = 0, c = 0, d = 0, e = 0;
 };
 struct MidiOut { int64_t frame = 0; uint8_t b[3] = {0, 0, 0}; int n = 3; };
@@ -54,7 +54,7 @@ public:
     void songCue (int row) { songNext = row; }
     void songRowLoop (bool on) { rowLoop = on; }
     void songLocate (int row);
-    void setFill (bool on) { fill = on; }
+    void setFill (int m) { if (m == 2) { fillArm = 1; } else { fill = m != 0; fillArm = 0; } }   // 2: FILL for one pattern cycle from the next loop (10.12.4)
     void setMutes (uint16_t global, uint16_t pat) { gmute = global; pmute = pat; }
     void setPageLoop (uint8_t mask) { pageLoop = mask; }
     void setBpm (float b);                       // tempo of the active tempo mode
@@ -124,6 +124,7 @@ private:
     void switchPattern (int i);
     void restartTracks (int64_t at);
     void locate (double steps);
+    void fillCycle();
     bool evalCond (int t, const Pattern& P, const Step& s, float fillV, float condV, float probV);
     double stepSamples (int spdIdx) const;
     float trigVal (const Pattern& P, int t, const Step& s, int p) const;
@@ -147,6 +148,7 @@ private:
     Voice voices[NV]; uint32_t voiceSerial[NV] = {}; uint32_t ageCounter = 0, serialCounter = 1;
     int voiceTrack[NV] = {};
     // transport
+    int fillArm = 0;
     bool playing = false, paused = false, fill = false, liveRec = false, recQuant = false;
     int64_t now = 0;
     int cur = 0, queued = -1, activeTrack = 0;

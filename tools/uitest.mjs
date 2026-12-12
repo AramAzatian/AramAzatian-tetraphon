@@ -71,18 +71,41 @@ res.audit = await page.evaluate(() => {
   J.pers.trkSel = 2; sent.length = 0; TP.keyDown('t7'); TP.keyUp('t7'); r.trkManual = S.trk === 5 && sent.some(o => o.t === 'note' && o.tr === 7);
   J.pers.trkSel = 0; TP.keyDown('t2'); TP.keyUp('t2'); r.trkNormal = S.trk === 2;
   window.engineSend = orig;
-  TP.keyDown('pg_trig'); TP.keyUp('pg_trig'); const n0 = TP.pat().tr[2].tp.note = 60; J.pers.kbScale = 1; J.pers.noteParam = 1; TP.encoderTurn(0, 1, false); r.noteScale = TP.pat().tr[2].tp.note === 62;
+  TP.keyDown('pg_trig'); TP.keyUp('pg_trig'); const n0 = TP.pat().tr[2].tp.note = 60; kbSet("scale", 1); J.pers.noteParam = 1; TP.encoderTurn(0, 1, false); r.noteScale = TP.pat().tr[2].tp.note === 62;
   J.pers.noteParam = 0; TP.encoderTurn(0, 1, false); r.noteChro = TP.pat().tr[2].tp.note === 63; TP.encoderTurn(0, 1, true, true); r.noteJump = TP.pat().tr[2].tp.note === 75;
-  J.pers.kbScale = 0;
+  kbSet("scale", 0);
   // KEYBOARD SETUP chord modes: CENTER voices around the center position, SPREAD lifts every second note, MEMORY plays learned chords
-  J.pers.kbFold = 3; J.pers.kbCenter = 66; J.pers.chordShape = 0; S.kbOct = 0;
+  kbSet("fold", 3); kbSet("center", 66); kbSet("shape", 0); S.kbOct = 0;
   const cc = chordFor(72); r.chordCenter = cc.length === 3 && cc.every(x => x >= 60 && x < 72) && cc.map(x => x % 12).sort().join() === '0,4,7';
-  J.pers.kbFold = 4; const cs = chordFor(72); r.chordSpread = cs[1] - cs[0] > 12;
-  J.pers.kbFold = 5; TP.pat().chords = Array(16).fill(null); TP.pat().chords[2] = [60, 63, 67]; r.chordMemory = JSON.stringify(kbNotes(2)) === '[60,63,67]' && kbNotes(3) === null;
-  J.pers.kbFold = 0; delete J.pers.kbCenter;
+  kbSet("fold", 4); const cs = chordFor(72); r.chordSpread = cs[1] - cs[0] > 12;
+  kbSet("fold", 5); TP.pat().chords = Array(16).fill(null); TP.pat().chords[2] = [60, 63, 67]; r.chordMemory = JSON.stringify(kbNotes(2)) === '[60,63,67]' && kbNotes(3) === null;
+  kbSet("fold", 0); kbSet("center", null);
   r.allPass = Object.values(r).every(x => x === true);
   return r;
 });
+// fourth manual pass: FILL one cycle, PTN tap mode, page loop, keyboard setup per pattern, library browser, song, OFF toggle, MIDI learn, screen saver
+res.audit4 = await page.evaluate(() => {
+  const r = {}, J = TP.J, S = TP.S, sent = [], orig = window.engineSend, T = (f) => { try { return f(); } catch (e) { return 'ERR ' + e.message; } };
+  const press = (...ks) => { ks.forEach(k => TP.keyDown(k)); ks.slice().reverse().forEach(k => TP.keyUp(k)); };
+  S.menu = null; S.menuStack = []; S.mute = null; S.trigMode = 0; S.kb = false; S.rec = null; S.held.clear();
+  window.engineSend = o => { sent.push(o); return orig(o); };
+  r.fillArm = T(() => { sent.length = 0; TP.keyDown('yes'); TP.keyDown('page'); TP.keyUp('page'); TP.keyUp('yes'); return sent.some(o => o.t === 'fill' && o.on === 2); });
+  r.fillEvent = T(() => { onEvents && onEvents([[12, 1, 0, 0, 0, 0]]); const a = S.fill === true; onEvents([[12, 0, 0, 0, 0, 0]]); return a && S.fill === false; });
+  r.ptnTap = T(() => { press('ptn'); const m = S.ptnMode === true; TP.keyDown('t3'); TP.keyUp('t3'); return m && !S.ptnMode && J.cur % 16 === 3; });
+  r.pageLoop = T(() => { S.rec = 'grid'; const L0 = TP.pat().len, M0 = TP.pat().mode; TP.pat().mode = 0; TP.pat().len = 64; sent.length = 0; TP.keyDown('page'); TP.keyDown('t9'); TP.keyUp('t9'); TP.keyUp('page'); const ok = (S.pageLoop & 2) && sent.some(o => o.t === 'pageLoop' && o.m === S.pageLoop); TP.keyDown('page'); TP.keyDown('no'); TP.keyUp('no'); TP.keyUp('page'); S.rec = null; TP.pat().len = L0; TP.pat().mode = M0; return !!ok && S.pageLoop === 0; });
+  r.kbPerPattern = T(() => { kbSet('scale', 3); const a = TP.pat().kb.scale === 3; const b = kbData({}).scale === 0; kbSet('scale', 0); return a && b; });
+  r.kbFoldedBlue = T(() => { kbSet('fold', 1); S.kb = true; S.trigMode = 0; updateLights(); const any = !!document.querySelector('.k.tr.t-blue'); kbSet('fold', 0); S.kb = false; return any; });
+  r.libBrowser = T(() => { openPresetLoad(); const ok = !!S.menu && /PRESET/.test(S.menu.title || ''); S.menu = null; S.menuStack = []; return ok; });
+  r.songEmpty = T(() => { const i = J.songs.length + 3; return ensureSong(i).rows.length === 0 && (J.songs.splice(i, 1), true); });
+  r.chainCreator = T(() => { openChainCreator(() => {}); const ok = !!S.menu; S.menu = null; S.menuStack = []; return ok; });
+  r.offToggle = T(() => { S.grp = 'fltr'; S.page = 0; const items = pageItems(); const i = items.findIndex(it => it && it.def && it.def.f === 'offn'); if (i < 0) return true; const v0 = items[i].get(); S.func = true; knobPress(i); const off = items[i].get() < 0; knobPress(i); S.func = false; return off && items[i].get() === (v0 < 0 ? items[i].get() : v0); });
+  r.midiLearn = T(() => { S.learn = { k: 'mc1', t: S.trk, no: 0 }; J.midi.ch[S.trk] = 1; onMidiIn([0xB0, 77, 1]); return S.learn === null; });
+  S.lastInput = performance.now() - 6 * 60000; S.saver = false;
+  window.engineSend = orig; S.held.clear(); S.func = false;
+  r.allPass = Object.values(r).every(x => x === true);
+  return r;
+});
+await page.waitForTimeout(200); res.audit4.saverDim = await page.evaluate(() => { const d = TP.S.saver === 'dim'; TP.keyDown('stop'); TP.keyUp('stop'); return d && !TP.S.saver; }); res.audit4.allPass = res.audit4.allPass && res.audit4.saverDim;
 // every SETTINGS sub-menu opens and every item can be changed without errors
 for (let i = 0; i < 9; i++) {
   await key('settings'); for (let d = 0; d < i; d++) await key('down', 10); await key('yes');
@@ -139,4 +162,4 @@ await page.evaluate(() => TP.openGrid()); await page.waitForTimeout(200); await 
 console.log(JSON.stringify(res, null, 1));
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no errors');
 await browser.close(); srv.close();
-process.exit(errors.length || !res.audit.allPass || !res.manualOnDoubleTap || !res.skinsOnLongPress || !res.skinWhite || !res.afterChaos.playing ? 1 : 0);
+process.exit(errors.length || !res.audit.allPass || !res.audit4.allPass || !res.manualOnDoubleTap || !res.skinsOnLongPress || !res.skinWhite || !res.afterChaos.playing ? 1 : 0);

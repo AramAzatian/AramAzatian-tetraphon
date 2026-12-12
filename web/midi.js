@@ -99,6 +99,10 @@ function midiParam(ch, num, raw, hi, nrpn) {
 }
 // incoming MIDI from the browser (Web MIDI) or the plugin host
 window.onMidiIn = b => {
+  if (typeof S !== 'undefined' && S.learn && (b[0] & 0xF0) === 0xB0 && b.length >= 3) {   // MIDI LEARN on a CC SEL parameter (A.2.5)
+    const L = S.learn, M = J.midi || {}, ch = (b[0] & 15) + 1;
+    if (ch === (M.ch && M.ch[L.t]) || ch === M.auto) { S.learn = null; const prev = S.trk; S.trk = L.t; const it = sItem(L.k); if (it) it.set(b[1]); S.trk = prev; pop('LEARNED CC ' + b[1], 1500); dirty = true; return; }
+  }
   if (!J || !J.midi || !J.midi.cc || (J.midi.in ?? 3) === 0) return;
   const st = b[0] & 0xF0, ch = (b[0] & 15) + 1;
   if (st !== 0xB0 || b.length < 3) return;
