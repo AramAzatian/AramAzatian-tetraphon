@@ -1,0 +1,73 @@
+// Tetraphon — start-up, render loop, overview grid and manual.
+'use strict';
+function bindPanel() {
+  document.querySelectorAll('.k').forEach(el => {
+    const k = el.dataset.k;
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('dn'); if (!audioOn && !HOST) startAudio().then(ok => { if (ok) { syncAll(); $('#audioHint').classList.remove('on'); } }); keyDown(k); });
+    const up = e => { if (!el.classList.contains('dn')) return; el.classList.remove('dn'); keyUp(k); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  });
+  bindKnobs();
+  window.addEventListener('keydown', e => onKey(e, true)); window.addEventListener('keyup', e => onKey(e, false));
+  window.addEventListener('blur', () => { [...S.held].forEach(k => keyUp(k)); document.querySelectorAll('.k.dn').forEach(e => e.classList.remove('dn')); });
+  $('#manBtn').addEventListener('click', () => $('#mpop').classList.add('on'));
+  $('#gridBtn').addEventListener('click', openGrid);
+  document.querySelectorAll('.gpop').forEach(p => p.addEventListener('click', e => { if (e.target === p) p.classList.remove('on'); }));
+  $('#mClose').onclick = () => $('#mpop').classList.remove('on'); $('#gClose').onclick = () => $('#gpop').classList.remove('on');
+  $('#audioHint').addEventListener('click', () => startAudio().then(ok => { if (ok) { syncAll(); $('#audioHint').classList.remove('on'); } }));
+}
+function applySkin() { const d = $('#dev'); d.classList.remove('sk-dgrey', 'sk-grey', 'sk-white'); const s = ['', 'sk-dgrey', 'sk-grey', 'sk-white'][J.pers.skin || 0]; if (s) d.classList.add(s); }
+
+// ---------------------------------------------------------------- overview grid (mouse editing aid)
+function openGrid() { renderGrid(); $('#gpop').classList.add('on'); }
+function renderGrid() {
+  const P = pat(), g = $('#grid'); let h = '';
+  const maxLen = Math.max(...P.tr.map((t, i) => trackLen(i)));
+  h += `<div class="grow hdr"><span class="gname">${patName(J.cur)} ${P.name || ''}</span>`;
+  for (let s = 0; s < maxLen; s++) h += `<i class="gh${s % 16 === 0 ? ' bar' : s % 4 === 0 ? ' beat' : ''}">${s % 4 === 0 ? s + 1 : ''}</i>`;
+  h += '</div>';
+  for (let t = 0; t < 16; t++) {
+    const tr = P.tr[t], L = trackLen(t), mk = tr.euc[0] ? euclidMask(tr) : null, muted = ((J.gm | P.pm) >> t) & 1;
+    h += `<div class="grow${t === S.trk ? ' sel' : ''}${muted ? ' mut' : ''}"><span class="gname" data-t="${t}">${t + 1} ${(kit().tr[t].name || '').slice(0, 12)}</span>`;
+    for (let s = 0; s < maxLen; s++) {
+      const st = tr.s[s], on = mk ? mk[s] : st && st.y === 1, lk = st && st.y === 2, pl = st && st.l && Object.keys(st.l).length;
+      h += `<i class="gc${s >= L ? ' off' : ''}${on ? ' on' : ''}${lk ? ' lk' : ''}${pl ? ' pl' : ''}${S.playing && S.tpos[t] === s ? ' ph' : ''}${s % 16 === 0 ? ' bar' : s % 4 === 0 ? ' beat' : ''}" data-t="${t}" data-s="${s}"></i>`;
+    }
+    h += '</div>';
+  }
+  g.innerHTML = h;
+  g.querySelectorAll('.gc').forEach(c => c.onclick = e => { const t = +c.dataset.t, s = +c.dataset.s; if (s >= trackLen(t)) return; const tr = P.tr[t]; if (tr.s[s]) delete tr.s[s]; else tr.s[s] = { y: e.shiftKey ? 2 : 1, l: {} }; P.empty = false; syncPattern(); renderGrid(); });
+  g.querySelectorAll('.gname[data-t]').forEach(c => c.onclick = () => { selectTrack(+c.dataset.t); renderGrid(); });
+}
+
+// ---------------------------------------------------------------- loop
+let lastDraw = 0, lastGrid = 0;
+function loop(t) {
+  requestAnimationFrame(loop);
+  if (t - lastDraw < 30) return; lastDraw = t;
+  if (!S.saver && performance.now() - S.lastInput > 5 * 60000 && !S.playing) { S.saver = true; dirty = true; }
+  drawScreen(); updateLights(); updateKnobs();
+  if ($('#gpop').classList.contains('on') && S.playing && t - lastGrid > 120) { lastGrid = t; renderGrid(); }
+}
+
+async function boot() {
+  buildPanel(); fit(); new ResizeObserver(fit).observe($('#stage')); window.addEventListener('resize', fit);
+  try { paramsText = await (await fetch('params.json')).text(); initParams(JSON.parse(paramsText)); }
+  catch (e) { document.body.insertAdjacentHTML('beforeend', '<p style="color:#f66;padding:20px">params.json could not be loaded. Serve this folder over HTTP.</p>'); return; }
+  libLoad();
+  let saved = null; try { saved = localStorage.getItem('tp.project'); } catch (e) { }
+  J = saved ? fixProject(JSON.parse(saved)) : demoProject();
+  fixProject(J);
+  applySkin(); bindPanel();
+  onEngineEvents = onEvents;
+  onHostMsg = h => {
+    if (h.state && !h.applied) { try { J = fixProject(JSON.parse(h.state)); applySkin(); syncAll(); } catch (e) { } }
+    if (h.lib) { try { const o = JSON.parse(h.lib); if (o.presets) { LIB.presets = o.presets; while (LIB.presets.length < 2048) LIB.presets.push(null); } if (o.kits) { LIB.kits = o.kits; while (LIB.kits.length < 128) LIB.kits.push(null); } if (o.projects) LIB.projects = o.projects; } catch (e) { } }
+    if (h.transport != null) { S.playing = !!h.transport; }
+  };
+  if (HOST) { engineSend({ t: 'hello' }); syncAll(); } else $('#audioHint').classList.add('on');
+  requestAnimationFrame(loop);
+  window.TP = { S, get J() { return J; }, keyDown, keyUp, encoderTurn, dataTurn, engineSend, pat, kit, curSound, openGrid };
+}
+boot();

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tetraphon</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%23111%22/%3E%3Cpath d=%22M6 22h4v-6h4v-6h4v6h4v6h4%22 stroke=%22%23ff3b30%22 stroke-width=%222.5%22 fill=%22none%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tetraphon: a black hardware faceplate scaled to the window. Near-black body, grey keys, white screen,
+   teal secondary labels, red trig LEDs, yellow lock trigs. IBM Plex Sans Condensed + Plex Mono. */
+:root{--teal:#4fd1a5;--acc:#ff3b30;--lock:#ffcc33}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%;touch-action:manipulation}
+body{margin:0;background:#0c0c0d;color:#e6e6e3;font:15px/1.4 "IBM Plex Sans Condensed",system-ui,sans-serif;overflow-x:clip;-webkit-touch-callout:none}
+button,input{font:inherit;color:inherit}
+.wrap{max-width:1720px;margin:0 auto;padding:8px max(1.5vw,6px);min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+.stage{position:relative;width:100%;overflow:hidden}
+.dev{position:absolute;left:0;top:0;width:1070px;height:670px;transform-origin:0 0;border-radius:22px;
+ background:radial-gradient(120% 90% at 50% 0%,#1d1d20 0%,#111113 60%,#0b0b0c 100%);box-shadow:0 30px 60px -20px #000a,inset 0 1px 0 #ffffff14,inset 0 -2px 0 #0008;user-select:none;-webkit-user-select:none;color:#d8d8d8}
+.dev *{position:absolute}
+.lab{font:500 10.5px/1 "IBM Plex Sans Condensed",sans-serif;color:#cfcfcf;white-space:nowrap;transform:translateX(-50%);pointer-events:none}
+.lab.g{color:var(--teal)}.lab.s{font-size:9.5px;color:#9a9a9e;letter-spacing:.04em}
+.screw{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#555,#1a1a1a);box-shadow:inset 0 0 0 1px #000}
+.jk{font:500 9.5px/1 "IBM Plex Sans Condensed",sans-serif;color:#8c8c90;transform:translateX(-50%);white-space:nowrap}
+.k{--lip:0 3px 0 #050506,0 4px 1px #0008,0 7px 10px #0006;border-radius:8px;background:linear-gradient(#26262a,#1a1a1d);box-shadow:var(--lip),inset 0 1px 0 #ffffff12;cursor:pointer;display:flex;align-items:center;justify-content:center;font:600 11px/1 "IBM Plex Sans Condensed",sans-serif;color:#d0d0d0;touch-action:none;transition:background .08s}
+.k>*{position:static}
+.k:active,.k.dn{transform:translateY(1px);box-shadow:0 1px 0 #050506,inset 0 1px 0 #ffffff0a}
+.k.on{color:#fff;box-shadow:var(--lip),0 0 12px #ffffff30,inset 0 0 0 1px #ffffff40}
+.k svg{width:20px;height:20px;stroke:#d8d8d8;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.k.func{background:linear-gradient(#5fcf9e,#3fae7f);color:#0d3324}
+.k.func.on{background:linear-gradient(#8ff0c4,#5fd8a6);box-shadow:0 0 16px #4fd1a580}
+.k.pk.on{background:linear-gradient(#ff5146,#c9241b);color:#fff;box-shadow:var(--lip),0 0 14px #ff3b3077}
+.k.rnd{border-radius:12px}
+.k.recb.on svg{stroke:#ff3b30;fill:#ff3b3040;filter:drop-shadow(0 0 4px #ff3b30)}
+.k.playb.on svg{stroke:#4fd1a5;fill:#4fd1a540;filter:drop-shadow(0 0 4px #4fd1a5)}
+.k[data-oct="1"]{box-shadow:var(--lip),inset 0 0 0 2px #fff}.k[data-oct="2"]{box-shadow:var(--lip),inset 0 0 0 2px #ffd75a}.k[data-oct="3"]{box-shadow:var(--lip),inset 0 0 0 2px #ff9a3c}.k[data-oct="4"]{box-shadow:var(--lip),inset 0 0 0 2px #ff3b30}.k[data-oct="5"]{box-shadow:var(--lip),inset 0 0 0 2px #8a1a14}
+.k.tr{border-radius:9px;flex-direction:column;gap:3px;font:600 16px/1 "IBM Plex Sans Condensed",sans-serif;color:#e6e6e6}
+.k.tr .kl{width:16px;height:3px;border-radius:2px;background:#3a3a3f}
+.k.tr.t-note{background:linear-gradient(#ff5146,#d8261c);color:#fff;box-shadow:var(--lip),0 0 18px #ff3b3088}
+.k.tr.t-lock{background:linear-gradient(#ffd75a,#e0aa12);color:#231a00;box-shadow:var(--lip),0 0 16px #ffcc3377}
+.k.tr.t-faint{background:linear-gradient(#a33a32,#7a221c);color:#fff}
+.k.tr.t-key{background:linear-gradient(#55565c,#3e3f44);color:#fff}
+.k.tr.t-root{box-shadow:var(--lip),inset 0 0 0 2px var(--teal)}
+.k.tr.t-dark{opacity:.35}
+.k.tr.t-off{opacity:.35}
+.k.tr.t-gm{background:linear-gradient(#3fbf86,#2a8f62);color:#062016}
+.k.tr.t-pm{background:linear-gradient(#d36ad8,#a33fa8);color:#22052a}
+.k.tr.t-prep{outline:2px dashed #fff;outline-offset:2px}
+.k.tr.t-blink{animation:lblink .5s steps(1) infinite}@keyframes lblink{50%{filter:brightness(.4)}}
+.k.tr.t-ph{outline:2px solid #fff;outline-offset:2px}
+.k.tr.t-sel{background:linear-gradient(#5fcf9e,#3fae7f);color:#0d3324}
+.k.tr.t-cur{box-shadow:var(--lip),inset 0 0 0 2px #ffffffc0}
+.k.tr.t-hit{box-shadow:var(--lip),0 0 16px #ff3b30aa,inset 0 0 0 2px #ff3b30}
+.k.tr.t-has .kl{background:#fff}
+.led{width:7px;height:7px;border-radius:50%;background:#2a2a2e}
+.led.has{background:#5a1a16}.led.on{background:#ff3b30;box-shadow:0 0 6px #ff3b30}
+.knob{border-radius:50%;background:radial-gradient(circle at 50% 35%,#2e2e33,#141416 70%);box-shadow:0 4px 10px #000c,inset 0 1px 0 #ffffff1a,0 0 0 3px #0a0a0b;cursor:ns-resize;touch-action:none}
+.knob::after{content:"";position:absolute;left:50%;top:6%;width:2px;height:24%;margin-left:-1px;background:#e8e8e8;border-radius:1px;transform-origin:50% 183%;transform:rotate(var(--a,0deg))}
+.knob.lk{box-shadow:0 4px 10px #000c,inset 0 1px 0 #ffffff1a,0 0 0 3px var(--lock)}
+.logo{font:700 20px/1 "IBM Plex Sans Condensed",sans-serif;letter-spacing:.24em;color:#ececec}
+.mark{fill:none;stroke:#bcbcbc;stroke-width:2.6;stroke-linecap:round;cursor:pointer}.mark:hover{stroke:#fff}
+.scrb{border-radius:10px;background:#050505;box-shadow:inset 0 0 0 1px #2a2a2e,inset 0 6px 18px #000}
+#screen{border-radius:3px}
+/* skins */
+#dev.sk-dgrey{background:radial-gradient(120% 90% at 50% 0%,#4a4b4f 0%,#3b3c40 60%,#323336 100%)}
+#dev.sk-grey{background:radial-gradient(120% 90% at 50% 0%,#b4b6b9 0%,#a3a5a8 60%,#96989b 100%)}#dev.sk-grey .lab:not(.g),#dev.sk-grey .logo,#dev.sk-grey .jk{color:#1b1b1d}
+#dev.sk-white{background:radial-gradient(120% 90% at 50% 0%,#f7f7f4 0%,#ebebe7 60%,#dfdfdb 100%)}#dev.sk-white .lab:not(.g),#dev.sk-white .logo,#dev.sk-white .jk{color:#242426}#dev.sk-white .lab.g{color:#16805d}
+/* popups */
+.gpop{position:fixed;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;background:#000a;backdrop-filter:blur(3px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s linear .2s}
+.gpop.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .2s}
+.board{width:88vw;height:86vh;background:#141518;color:#d9dadc;border:1px solid #2a2c31;border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px #000c}
+.bh{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid #2a2c31}.bh h2{margin:0;font-size:18px}.bh .sp{flex:1}
+.bh button{background:#26282d;color:#ddd;border:1px solid #3a3d44;border-radius:7px;min-width:34px;height:34px;cursor:pointer}
+.gscroll{overflow:auto;flex:1;padding:10px 14px}
+.grow{display:flex;align-items:center;gap:2px;margin:2px 0}.grow.sel .gname{color:#fff;font-weight:700}.grow.mut{opacity:.45}
+.gname{flex:0 0 130px;font-size:13px;color:#aaa;cursor:pointer;white-space:nowrap;overflow:hidden}
+.gh,.gc{flex:0 0 18px;height:22px;border-radius:3px;font:500 9px/22px 'IBM Plex Mono',monospace;color:#777;text-align:center;font-style:normal}
+.gc{background:#24262b;cursor:pointer}.gc.beat{background:#2c2e34}.gc.bar{background:#34363d}.gc.off{opacity:.2;cursor:default}
+.gc.on{background:#e8392f}.gc.lk{background:#e0aa12}.gc.pl{box-shadow:inset 0 -3px 0 #ffd75a}.gc.ph{outline:2px solid #fff}
+.mtext{overflow:auto;flex:1;padding:6px 34px 50px;font-size:15px;line-height:1.55}
+.mtext h2{font-size:20px;margin:26px 0 8px;color:#fff;border-top:1px solid #2a2c31;padding-top:12px}.mtext h3{font-size:16px;margin:18px 0 6px}
+.mtext table{border-collapse:collapse;font-size:14px;margin:8px 0}.mtext th,.mtext td{border:1px solid #2f3238;padding:5px 9px;text-align:left;vertical-align:top}.mtext th{background:#1d1f24}
+.mtext kbd{display:inline-block;font:600 12.5px/1 'IBM Plex Sans Condensed',sans-serif;color:#f2f2f2;background:linear-gradient(#3a3d44,#26282d);border:1px solid #4a4d55;border-bottom:2px solid #111;border-radius:5px;padding:3px 6px 2px;white-space:nowrap}
+.mtext p,.mtext li{max-width:860px}
+#audioHint{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#4fd1a5;color:#0d3324;font-weight:700;padding:12px 20px;border-radius:999px;cursor:pointer;z-index:20;display:none;box-shadow:0 8px 24px #0008}
+#audioHint.on{display:block}
+#nameBox{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:40;background:#1b1c20;border:1px solid #3a3d44;border-radius:12px;padding:14px;display:none;box-shadow:0 20px 50px #000c;min-width:300px}
+#nameBox.on{display:block}#nameBox input{width:100%;background:#000;border:1px solid #444;border-radius:6px;color:#fff;padding:8px;font:600 18px 'IBM Plex Mono',monospace;text-transform:uppercase;margin:8px 0}
+#nameBox button{background:#26282d;border:1px solid #3a3d44;border-radius:7px;padding:6px 14px;cursor:pointer;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="wrap"><div class="stage" id="stage"><div class="dev" id="dev"></div></div></div>
+<div id="audioHint">Нажмите, чтобы включить звук</div>
+<div id="nameBox"><div id="nameTitle">NAME</div><input id="nameInp" maxlength="15" spellcheck="false" autocomplete="off"><button id="nameOk">YES</button><button id="nameNo">NO</button></div>
+
+<div class="gpop" id="gpop"><section class="board"><div class="bh"><h2>Обзор паттерна</h2><span class="sp"></span><span style="color:#888;font-size:13px">клик — нотный триг, Shift+клик — лок-триг</span><button id="gClose" aria-label="Закрыть">✕</button></div><div class="gscroll"><div id="grid"></div></div></section></div>
+
+<div class="gpop" id="mpop"><section class="board" role="dialog" aria-label="Руководство"><div class="bh"><h2>Tetraphon — краткое руководство</h2><span class="sp"></span><button id="mClose" aria-label="Закрыть">✕</button></div>
+<div class="mtext">
+<h2>Что это</h2>
+<p>Tetraphon — 16-трековый FM/волновой синтезатор с секвенсором. Раскладка панели и поведение кнопок повторяют аппаратный прибор, описанный в использованном руководстве (OS 1.12): 16 голосов полифонии, 4 синт-машины (FM TONE, FM DRUM, WAVETONE, SWARMER) и MIDI-машина, 6 фильтр-машин, send-эффекты Delay/Reverb/Chorus, компрессор, 128 паттернов в 8 банках, 16 песен, пул пресетов.</p>
+<h2>Основы</h2>
+<table><tr><th>Действие</th><th>Как</th></tr>
+<tr><td>Старт / пауза / стоп</td><td><kbd>PLAY</kbd> (второе нажатие — пауза), <kbd>STOP</kbd>; двойной <kbd>STOP</kbd> гасит хвосты эффектов. Пробел на клавиатуре.</td></tr>
+<tr><td>Выбрать трек</td><td>Удерживать <kbd>TRK</kbd> + <kbd>TRIG 1–16</kbd></td></tr>
+<tr><td>Выбрать паттерн</td><td><kbd>PTN</kbd> + <kbd>TRIG</kbd>; банк — <kbd>PTN</kbd> + ◀ ▶ или <kbd>FUNC</kbd>+<kbd>PTN</kbd>. Во время игры паттерн ставится в очередь. Несколько TRIG при зажатом PTN — цепочка.</td></tr>
+<tr><td>Страницы параметров</td><td><kbd>TRIG</kbd> <kbd>SYN</kbd> <kbd>FLTR</kbd> <kbd>AMP</kbd> <kbd>FX</kbd> <kbd>MOD</kbd>; повторное нажатие — следующая страница. Удержание показывает все значения.</td></tr>
+<tr><td>Ручки A–H</td><td>Тянуть вверх/вниз или колесо мыши. Shift — крупный шаг (аналог «нажать и крутить»). Двойной клик или ручка + <kbd>NO</kbd> — сброс.</td></tr>
+<tr><td>LEVEL/DATA</td><td>Уровень активного трека; в меню — прокрутка; на страницах Send FX/Mixer — уровень страницы.</td></tr>
+</table>
+<h2>Запись</h2>
+<table><tr><th>Режим</th><th>Как</th></tr>
+<tr><td>GRID RECORDING</td><td><kbd>REC</kbd>. <kbd>TRIG</kbd> ставит/снимает нотный триг, <kbd>FUNC</kbd>+<kbd>TRIG</kbd> — лок-триг. Удерживая триг, крутите ручки — p-lock. Триг + ◀ ▶ — микро-тайминг, триг + <kbd>+</kbd>/<kbd>−</kbd> — транспонирование трига. <kbd>PAGE</kbd> — страница шагов.</td></tr>
+<tr><td>LIVE RECORDING</td><td><kbd>REC</kbd> + <kbd>PLAY</kbd>. Играйте TRIG-кнопками (в KEYBOARD — нотами); повтор <kbd>REC</kbd>+<kbd>PLAY</kbd> включает квантизацию.</td></tr>
+<tr><td>STEP RECORDING</td><td><kbd>REC</kbd> + <kbd>STOP</kbd>. TRIG выбирает шаг, в KEYBOARD каждая нота пишется и шаг сдвигается.</td></tr>
+<tr><td>Копировать/вставить/очистить</td><td><kbd>FUNC</kbd>+<kbd>REC</kbd>/<kbd>STOP</kbd>/<kbd>PLAY</kbd> (паттерн, в GRID — трек), триг + REC/STOP/PLAY, <kbd>PAGE</kbd> + …, <kbd>TRK</kbd> + … (пресет).</td></tr>
+</table>
+<h2>Вторые функции (FUNC + кнопка)</h2>
+<table><tr><th>Кнопка</th><th>FUNC +</th></tr>
+<tr><td>PRESET/KIT</td><td>PERFORM KIT</td></tr><tr><td>SETTINGS</td><td>сохранить проект</td></tr><tr><td>VOICE SETUP</td><td>унисон вкл/выкл</td></tr><tr><td>TEMPO</td><td>tap tempo</td></tr>
+<tr><td>YES / NO</td><td>временное сохранение / перезагрузка паттерна</td></tr><tr><td>TRIG / SYN / FLTR</td><td>QUANTIZE / MACHINE / SETUP</td></tr><tr><td>AMP / FX / MOD</td><td>евклидов секвенсор / Send FX / Mixer</td></tr>
+<tr><td>TRK</td><td>MUTE (повторно быстро — PATTERN MUTE)</td></tr><tr><td>PTN / SONG</td><td>выбор банка / редактор песни</td></tr><tr><td>PAGE</td><td>PAGE SETUP (длина, скорость, PER TRACK)</td></tr><tr><td>KEYBOARD / ARP</td><td>KEYBOARD SETUP / арп вкл-выкл</td></tr><tr><td>▲ ▼</td><td>TRIG MODE: TRACKS, VELOCITIES, RETRIGS, PRESET POOL</td></tr><tr><td>TRIG 1–16</td><td>быстрый мьют</td></tr></table>
+<h2>Клавиатура компьютера</h2>
+<p>Пробел — старт/стоп, Shift — FUNC, Enter — YES, Esc — NO, стрелки, R — REC, K — KEYBOARD, P — PAGE, T — TRK, N — NOTE EDIT, A — ARP, 1–0 и Q W E Y U I — TRIG 1–16, = / − — плюс/минус.</p>
+</div></section></div>
+
+<script src="tpengine.js"></script>
+<script src="model.js"></script>
+<script src="audio.js"></script>
+<script src="ui.js"></script>
+<script src="keys.js"></script>
+<script src="menus.js"></script>
+<script src="factory.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

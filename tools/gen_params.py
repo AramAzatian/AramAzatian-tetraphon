@@ -174,3 +174,5 @@ out = {
 }
 with open(OUT, 'w') as f: json.dump(out, f, separators=(',', ':'))
 print('wrote', OUT, os.path.getsize(OUT), 'bytes; len table', len(LEN), 'conds', len(COND), 'dest', len(out['dest']['audio']))
+import shutil
+shutil.copyfile(OUT, os.path.join(os.path.dirname(__file__), '..', 'web', 'params.json'))   # the browser build fetches it next to index.html
