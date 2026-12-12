@@ -82,8 +82,8 @@ function drawKnobCells(title, items, sub) {
 function nameInput(title, value, done) {
   S.naming = true;
   const box = $('#nameBox'), inp = $('#nameInp');
-  $('#nameTitle').textContent = title; inp.value = value || ''; box.classList.add('on'); setTimeout(() => { inp.focus(); inp.select(); }, 30);
-  const fin = ok => { S.naming = false; S.nameFin = null; box.classList.remove('on'); inp.onkeydown = null; $('#nameOk').onclick = $('#nameNo').onclick = null; if (ok) done(inp.value.toUpperCase().slice(0, 15) || 'UNTITLED'); };
+  $('#nameTitle').textContent = title; inp.value = (value || '').toUpperCase(); box.classList.add('on'); S.namePop = null; if (typeof namePopDraw === 'function') namePopDraw(); setTimeout(() => { inp.focus(); inp.setSelectionRange(0, inp.value.length); }, 30);
+  const fin = ok => { S.naming = false; S.nameFin = null; S.namePop = null; S.func = false; box.classList.remove('on'); inp.onkeydown = null; $('#nameOk').onclick = $('#nameNo').onclick = null; if (ok) done(inp.value.toUpperCase().slice(0, 15) || 'UNTITLED'); };
   inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(true); if (e.key === 'Escape') fin(false); };
   $('#nameOk').onclick = () => fin(true); $('#nameNo').onclick = () => fin(false);
   S.nameFin = fin;
@@ -230,8 +230,11 @@ function openSettings() {
   openMenu(listMenu('SETTINGS', [
     { l: 'PROJECT', sub: () => listMenu('PROJECT', [
       { l: 'LOAD PROJECT', sub: () => listMenu('LOAD PROJECT', () => [...Object.keys(LIB.projects).sort().map(n => ({ l: (LIB.pprot[n] ? '◆' : '') + n, act: () => confirmBox('LOAD ' + n + '?', () => loadProject(LIB.projects[n])) })), { l: 'CREATE NEW', act: () => confirmBox('CREATE NEW PROJECT?', () => loadProject(newProject())) }]) },
-      { l: 'SAVE PROJECT AS', act: () => nameInput('PROJECT NAME', J.name, nm => { if (LIB.pprot[nm]) return pop('WRITE PROTECTED'); saveProjectAs(nm); closeMenu(); }) },
-      { l: 'MANAGE PROJECTS', sub: () => listMenu('PROJECT MANAGER', () => Object.keys(LIB.projects).sort().map(n => ({ l: (LIB.pprot[n] ? '◆' : '') + n + (n === J.name ? ' ◀' : ''), sub: () => projectOps(n) })), { lr: (d, it) => { if (d > 0 && it && it.sub) openMenu(it.sub(), true); } }) },
+      { l: 'SAVE PROJECT AS', sub: () => listMenu('SAVE PROJECT AS', () => projSlots().map(n => ({ l: n ? (LIB.pprot[n] ? '◆' : '') + n + (n === J.name ? ' ◀' : '') : '--- EMPTY ---', dim: !n, act: () => {
+        if (n && LIB.pprot[n]) return pop('WRITE PROTECTED');
+        const go = () => nameInput('PROJECT NAME', n || J.name, nm => { if (LIB.pprot[nm] && nm !== n) return pop('WRITE PROTECTED'); if (n && nm !== n) delete LIB.projects[n]; saveProjectAs(nm); closeMenu(); });
+        if (n) confirmBox('OVERWRITE ' + n + '?', go); else go(); } }))) },
+      { l: 'MANAGE PROJECTS', sub: () => listMenu('PROJECT MANAGER', () => projSlots().map(n => ({ l: n ? (LIB.pprot[n] ? '◆' : '') + n + (n === J.name ? ' ◀' : '') : '--- EMPTY ---', dim: !n, sub: () => n ? projectOps(n) : emptySlotOps() })), { lr: (d, it) => { if (d > 0 && it && it.sub) openMenu(it.sub(), true); } }) },
       { l: 'EXPORT TO FILE', act: exportProject }, { l: 'IMPORT FROM FILE', act: importProject },
       { l: 'LOAD DEMO PROJECT', act: () => confirmBox('LOAD DEMO?', () => loadProject(demoProject())) }]) },
     { l: 'SONG', sub: () => listMenu('SONG', [
@@ -299,6 +302,14 @@ function openSettings() {
   ]));
 }
 // PROJECT MANAGER commands (13.1.3)
+// the +Drive holds up to 128 projects: saved projects first, then the free slots
+function projSlots() { const L = Object.keys(LIB.projects).sort().slice(0, 128); while (L.length < 128) L.push(null); return L; }
+function emptySlotOps() {
+  return listMenu('EMPTY SLOT', [
+    { l: 'INIT NEW', act: () => { let i = 1; while (LIB.projects['PROJECT ' + i]) i++; const c = newProject(); c.name = 'PROJECT ' + i; LIB.projects[c.name] = JSON.stringify(c); libSave('j'); closeMenu(); pop(c.name + ' CREATED'); } },
+    { l: 'SAVE TO', act: () => nameInput('PROJECT NAME', J.name, nm => { if (LIB.pprot[nm]) return pop('WRITE PROTECTED'); saveProjectAs(nm); closeMenu(); }) }
+  ], { lr: d => { if (d < 0) closeMenu(); } });
+}
 function projectOps(n) {
   const prot = () => !!LIB.pprot[n];
   return listMenu(n, () => [
@@ -589,11 +600,27 @@ function openMachine() {
 
 // ---------------------------------------------------------------- SETUP (9.6)
 function modSlots(key, title) {
+  // 9.6.2: knobs A-D pick the destinations (pending until [YES]), E-H set the depths; LEVEL/DATA tests the modulation source
   const su = () => curSound().su, arr = () => { const a = su()[key]; while (a.length < 4) a.push(['', 0]); return a; };
   const dests = () => ['', ...Object.keys(curSound().p).filter(k => !(k in PD && PD[k] && PJ.trig.flat().some(p => p && p.k === k)) && defOf(curSound(), k))];
   const lab = k => { if (!k) return '---'; const d = defOf(curSound(), k); return d ? d.l : k; };
-  openMenu(knobScreen(title, () => [0, 1, 2, 3].map(i => kv('DST' + (i + 1), 0, dests().length - 1, () => Math.max(0, dests().indexOf(arr()[i][0])), v => { arr()[i][0] = dests()[v]; sendSound(S.trk); }, v => lab(dests()[v]))).concat(
-    [0, 1, 2, 3].map(i => kv('DEP' + (i + 1), -128, 127, () => arr()[i][1], v => { arr()[i][1] = v; sendSound(S.trk); }, v => (v > 0 ? '+' : '') + v)))), true);
+  const pend = [null, null, null, null], st = { test: 64 };
+  const m = knobScreen(title, () => [0, 1, 2, 3].map(i => kv('DST' + (i + 1), 0, dests().length - 1, () => pend[i] != null ? pend[i] : Math.max(0, dests().indexOf(arr()[i][0])), v => { pend[i] = v; }, v => (pend[i] != null && (performance.now() / 250 | 0) % 2 ? '' : lab(dests()[v])))).concat(
+    [0, 1, 2, 3].map(i => kv('DEP' + (i + 1), -128, 127, () => arr()[i][1], v => { arr()[i][1] = v; sendSound(S.trk); }, v => (v > 0 ? '+' : '') + v))), {
+    keyx: k => {
+      if (k === 'yes' && !S.func && pend.some(x => x != null)) { pend.forEach((v, i) => { if (v != null) arr()[i][0] = dests()[v]; pend[i] = null; }); sendSound(S.trk); pop('DESTINATIONS SET'); return true; }
+      if (k === 'no' && pend.some(x => x != null)) { pend.fill(null); pop('SELECTION REVERTED'); return true; }
+    }
+  });
+  m.data = (s, fast) => {   // test: key position, velocity or controller amount, then a short note
+    st.test = clamp(st.test + s * (fast ? 8 : 2), 0, 127);
+    const v = st.test, w = { at: 0, mw: 1, bc: 2, pb: 3 }[key];
+    const note = key === 'kt' ? clamp(24 + Math.round(v * 72 / 127), 0, 127) : trackNote(S.trk), vel = key === 'vm' ? Math.max(1, v) : 100;
+    if (w != null) engineSend({ t: 'ctl', w, v: w === 3 ? (v - 64) / 64 : v / 127 });
+    clearTimeout(st.t); liveOn(S.trk, note, vel); st.t = setTimeout(() => { liveOff(S.trk, note); if (w != null) engineSend({ t: 'ctl', w, v: 0 }); }, 260);
+    pop('TEST ' + (key === 'kt' ? noteName(note) : key === 'pb' ? (v - 64) : v));
+  };
+  openMenu(m, true);
 }
 function openSetup() {
   const su = () => curSound().su, K = () => kit();

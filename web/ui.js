@@ -99,18 +99,60 @@ function drawScreen() {
   drawPopup();
   if (S.saver) { sc.fillStyle = 'rgba(0,0,0,.72)'; sc.fillRect(0, 0, W, HH); }
 }
+// FM TONE algorithm diagram (appendix B.3): operators C, A, B1, B2; X / Y carrier outputs, dotted = not shaped by an operator envelope
+const ALGS = [   // mods[op] = modulators of op (C=0 A=1 B1=2 B2=3), x / y output ops, yEnv, feedback op
+  { m: [[1], [], [3], []], x: 0, y: 2, ye: 0, fb: 3 }, { m: [[1, 2], [], [3], []], x: 0, y: 1, ye: 1, fb: 1 },
+  { m: [[1], [2], [3], []], x: 0, y: 1, ye: 1, fb: 3 }, { m: [[1, 2, 3], [], [], []], x: 0, y: 2, ye: 1, fb: 3 },
+  { m: [[3], [3], [3], []], x: 0, y: 1, ye: 0, fb: 3 }, { m: [[1], [], [1, 3], []], x: 0, y: 2, ye: 0, fb: 1 },
+  { m: [[1, 2], [], [3], []], x: 0, y: 3, ye: 1, fb: 3 }, { m: [[1], [], [3], []], x: 0, y: 1, ye: 0, fb: 1 }];
+function drawAlgo(ai, X, Y, Wd, Hd) {
+  const A = ALGS[ai] || ALGS[0], names = ['C', 'A', 'B1', 'B2'], tg = [[], [], [], []];
+  A.m.forEach((ms, op) => ms.forEach(md => tg[md].push(op)));
+  const lv = op => tg[op].length ? 1 + Math.max(...tg[op].map(lv)) : 0, L = [0, 1, 2, 3].map(lv), maxL = Math.max(...L);
+  const pos = [];
+  for (let l = 0; l <= maxL; l++) { const row = [0, 1, 2, 3].filter(o => L[o] === l); row.forEach((o, j) => { pos[o] = [X + Wd * (j + 1) / (row.length + 1), Y + Hd - 22 - l * ((Hd - 30) / Math.max(1, maxL))]; }); }
+  sc.fillStyle = '#000'; sc.fillRect(X, Y, Wd, Hd); frame(X, Y, Wd, Hd); txt('ALGO ' + (ai + 1), X + 4, Y + 9, 7, 'left', '#9fe', 700);
+  sc.strokeStyle = '#fff'; sc.lineWidth = 1;
+  A.m.forEach((ms, op) => ms.forEach(md => { sc.beginPath(); sc.moveTo(pos[md][0], pos[md][1] + 6); sc.lineTo(pos[op][0], pos[op][1] - 6); sc.stroke(); }));
+  const out = (op, lab, env) => { const [x, y] = pos[op]; sc.setLineDash(env ? [] : [2, 2]); sc.beginPath(); sc.moveTo(x, y + 6); sc.lineTo(x, Y + Hd - 8); sc.stroke(); sc.setLineDash([]); txt(lab, x + 5, Y + Hd - 4, 7, 'left', '#fff', 700); };
+  out(A.x, 'X', false); out(A.y, 'Y', !!A.ye);
+  [0, 1, 2, 3].forEach(o => { const [x, y] = pos[o]; sc.fillStyle = '#000'; sc.fillRect(x - 9, y - 6, 18, 12); frame(x - 9, y - 6, 18, 12); txt(names[o], x, y + 3, 7, 'center', '#fff', 700); });
+  const [fx, fy] = pos[A.fb]; sc.beginPath(); sc.moveTo(fx - 9, fy - 2); sc.lineTo(fx - 14, fy - 2); sc.lineTo(fx - 14, fy - 10); sc.lineTo(fx - 4, fy - 10); sc.lineTo(fx - 4, fy - 6); sc.stroke();   // feedback loop, upper left corner
+}
+// FM DRUM algorithms (A.2.2): operators C, A, B; algorithms 5-7 send B to the noise/transient filter
+const DALGS = [{ m: [[1], [2], []], out: [0] }, { m: [[1, 2], [], []], out: [0] }, { m: [[1], [], []], out: [0, 2] }, { m: [[1], [2], []], out: [0, 1] },
+  { m: [[1], [], []], out: [0], nz: 2 }, { m: [[1], [2], []], out: [0], nz: 2 }, { m: [[], [], [1]], out: [0], nz: 2 }];
+function drawDrumAlgo(ai, X, Y, Wd, Hd) {
+  const A = DALGS[ai] || DALGS[0], names = ['C', 'A', 'B'], tg = [[], [], []];
+  A.m.forEach((ms, op) => ms.forEach(md => tg[md].push(op)));
+  const lv = op => tg[op].length ? 1 + Math.max(...tg[op].map(lv)) : 0, L = [0, 1, 2].map(lv), maxL = Math.max(...L), pos = [];
+  for (let l = 0; l <= maxL; l++) { const row = [0, 1, 2].filter(o => L[o] === l); row.forEach((o, j) => { pos[o] = [X + Wd * (j + 1) / (row.length + 1), Y + Hd - 22 - l * ((Hd - 30) / Math.max(1, maxL))]; }); }
+  sc.fillStyle = '#000'; sc.fillRect(X, Y, Wd, Hd); frame(X, Y, Wd, Hd); txt('ALGO ' + (ai + 1), X + 4, Y + 9, 7, 'left', '#9fe', 700);
+  sc.strokeStyle = '#fff'; sc.lineWidth = 1;
+  A.m.forEach((ms, op) => ms.forEach(md => { sc.beginPath(); sc.moveTo(pos[md][0], pos[md][1] + 6); sc.lineTo(pos[op][0], pos[op][1] - 6); sc.stroke(); }));
+  A.out.forEach(op => { const [x, y] = pos[op]; sc.beginPath(); sc.moveTo(x, y + 6); sc.lineTo(x, Y + Hd - 8); sc.stroke(); });
+  txt('OUT', X + Wd / 2, Y + Hd - 2, 6.5, 'center', '#fff', 700);
+  if (A.nz != null) { const [x, y] = pos[A.nz]; sc.setLineDash([2, 2]); sc.beginPath(); sc.moveTo(x + 9, y); sc.lineTo(X + Wd - 22, y); sc.stroke(); sc.setLineDash([]); txt('NOISE', X + Wd - 4, y + 3, 6.5, 'right', '#9fe', 700); }
+  [0, 1, 2].forEach(o => { const [x, y] = pos[o]; sc.fillStyle = '#000'; sc.fillRect(x - 9, y - 6, 18, 12); frame(x - 9, y - 6, 18, 12); txt(names[o], x, y + 3, 7, 'center', '#fff', 700); });
+}
 function drawTop() {
   const P = pat();
   // bank/pattern (blinks yellow-ish when a pattern is cued)
   const cue = S.queued >= 0 && S.playing && (performance.now() / 300 | 0) % 2;
   frame(0, 0, 26, 12); txt(S.songMode ? 'S' + String(J.song + 1).padStart(2, '0') : patName(cue ? S.queued : J.cur), 13, 9.5, 8, 'center', '#fff', 600);
+  const song = S.songMode && S.playing && J.songs[J.song], row = song && song.rows[S.songRow];
+  if (row) {   // 10.13.3: song number, row / rows, label, pattern; the strip doubles as the row progress bar
+    const len = row.len || pat(row.p).len || 16, prog = clamp((((S.songRep || 0) * len) + (S.rowSteps || 0)) / Math.max(1, len * (row.n || 1)), 0, 1);
+    sc.fillStyle = '#2c2c2c'; sc.fillRect(28, 1, 166, 11); sc.fillStyle = '#5a5a5a'; sc.fillRect(28, 1, 166 * prog, 11);
+    txt(String(S.songRow + 1).padStart(2, '0') + '/' + String(song.rows.length).padStart(2, '0') + ' ' + (LABELS[row.lab] && row.lab ? LABELS[row.lab] : '') + ' ' + patName(row.p), 31, 9.5, 7, 'left', '#fff', 600);
+  } else
   txt((S.perf && (performance.now() / 400 | 0) % 2 ? 'P ' : '') + (P.name || '').slice(0, 10), 30, 9.5, 7.5, 'left', S.perf ? '#fff' : '#bbb');
   const modes = [];
   if (S.rec === 'grid') modes.push('GRID'); else if (S.rec === 'live') modes.push(S.recQ ? 'LIVE·Q' : 'LIVE'); else if (S.rec === 'step') modes.push('STEP');
   if (S.kb) modes.push('KB'); if (S.mute) modes.push(S.mute === 'g' ? 'G.MUTE' : 'P.MUTE');
   if (S.fill) modes.push('FILL'); if (S.perf) modes.push('PERF'); if (S.chain && S.chain.length > 1) modes.push('CHAIN');
   const tm = ['TRK', 'VEL', 'RTG', 'POOL'][S.trigMode];
-  txt(modes.join(' ').slice(0, 22), 86, 9.5, 7, 'left', '#fff', 600);
+  if (!row) txt(modes.join(' ').slice(0, 22), 86, 9.5, 7, 'left', '#fff', 600);
   txt(tm, 196, 9.5, 7, 'right', '#9fe');
   txt((S.tempoShown || curBpm()).toFixed(1), 255, 9.5, 8, 'right', '#fff', 600);
   sc.fillStyle = '#333'; sc.fillRect(0, 14, W, 1);
@@ -122,19 +164,23 @@ function drawPage() {
   const g = S.grp, items = pageItems(), np = pageCount();
   // left column: track, type, level
   txt('T' + (S.trk + 1), 1, 26, 9, 'left', '#fff', 700); txt(trackKind(S.trk), 1, 35, 6.5, 'left', '#9fe');
-  const lv = kit().lvl[S.trk] / 127; frame(4, 42, 9, 98); sc.fillStyle = '#fff'; sc.fillRect(6, 44 + 94 * (1 - lv), 5, 94 * lv);
+  if (g === 'mix' && S.sub.mix === 0) {   // 12.5: gain reduction bar on the COMPRESSOR page (grows down from the top, 0..20 dB)
+    const gr = clamp((S.gr || 0) / 20, 0, 1); frame(4, 42, 9, 98); sc.fillStyle = '#fff'; sc.fillRect(6, 44, 5, 94 * gr); txt('GR', 8.5, 148, 6, 'center', '#9fe');
+  } else { const lv = kit().lvl[S.trk] / 127; frame(4, 42, 9, 98); sc.fillStyle = '#fff'; sc.fillRect(6, 44 + 94 * (1 - lv), 5, 94 * lv); }
   // voices / meter
   
   // page title
   txt(pageTitle(), 22, 26, 8, 'left', '#fff', 600);
   if (np > 1) for (let i = 0; i < np; i++) { const x = 250 - (np - 1 - i) * 7; if (i === S.sub[g]) inv(x - 2, 20, 5, 5); else frame(x - 2.5, 19.5, 6, 6); }
   const locks = lockSet();
+  const algoHot = items.findIndex((it, i) => it && it.def && it.def.l === 'ALGO' && (curSound().m === 'fmtone' || curSound().m === 'fmdrum') && S.touch && S.touch.i === i && performance.now() < S.touch.t);
   items.forEach((it, i) => {
     const cx = 22 + (i % 4) * 58 + 29, y = i < 4 ? 36 : 88;
     if (!it) { sc.fillStyle = '#222'; sc.fillRect(cx - 20, y + 20, 40, 1); return; }
     const v = it.get(), d = it.def, t = (v - d.min) / Math.max(1e-6, d.max - d.min);
     const hot = S.touch && S.touch.i === i && performance.now() < S.touch.t;
     const lk = locks && locks.has(it.k);
+    if (paramNA(it.k)) { txt(it.label || d.l, cx, y + 8, 7.5, 'center', '#555', 600); txt('-', cx, y + 28, 9, 'center', '#555'); return; }   // 11.7: HOLD only in AHD, SUS/REL only in ADSR
     txt(it.label || d.l, cx, y + 8, 7.5, 'center', lk ? '#ffd75a' : '#9a9a9a', 600);
     // ring
     sc.strokeStyle = '#444'; sc.lineWidth = 2.2; sc.beginPath(); sc.arc(cx, y + 24, 11, Math.PI * .75, Math.PI * 2.25); sc.stroke();
@@ -148,10 +194,16 @@ function drawPage() {
     else if (hot || S.showAll) { inv(cx - 27, y + 31, 54, 11); txt(s, cx, y + 40, 7.5, 'center', '#000', 700); }
     else txt(s, cx, y + 40, 7, 'center', '#ddd');
   });
+  if (algoHot >= 0) { const ai = Math.round(items[algoHot].get()); if (curSound().m === 'fmtone') drawAlgo(ai, 60, 34, 136, 98); else drawDrumAlgo(ai, 60, 34, 136, 98); }
   if (S.heldTrigs.length) {
     inv(22, 134, 110, 9); txt('LOCK STEP ' + S.heldTrigs.map(x => x + 1).join(',').slice(0, 18), 24, 141.5, 6.5, 'left', '#000', 700);
     const st = curTrack().s[S.heldTrigs[0]];   // assigned preset lock (10.12.2)
     if (st && st.p != null && st.p >= 0 || S.plock) { const pi = S.plock ? S.plock.i : st.p; inv(136, 134, 118, 9); txt(pi >= 0 && J.pool[pi] ? 'PRESET ' + (pi + 1) + ' ' + J.pool[pi].name.slice(0, 12) : 'PRESET: TRACK', 138, 141.5, 6.5, 'left', '#000', 700); }
+  }
+  if (S.plock && S.heldTrigs.length) {   // 10.12.2: the pool list opened by LEVEL/DATA while a note trig is held
+    const opts = [-1, ...J.pool.map((p, i) => p ? i : -1).filter(i => i >= 0)], j = Math.max(0, opts.indexOf(S.plock.i)), top = clamp(j - 2, 0, Math.max(0, opts.length - 5));
+    sc.fillStyle = '#000'; sc.fillRect(56, 30, 150, 74); frame(56, 30, 150, 74); inv(56, 30, 150, 11); txt('PRESET POOL', 60, 38.5, 7, 'left', '#000', 700);
+    for (let r = 0; r < 5 && top + r < opts.length; r++) { const pi = opts[top + r], y = 43 + r * 12; if (top + r === j) inv(57, y, 148, 11); txt(pi < 0 ? '--- TRACK PRESET' : String(pi + 1).padStart(3, '0') + ' ' + J.pool[pi].name.slice(0, 16), 60, y + 8.5, 7, 'left', top + r === j ? '#000' : '#fff', 600); }
   }
   if (S.learn) { inv(40, 50, 176, 30); txt('MIDI LEARN', 128, 63, 9, 'center', '#000', 700); txt('SEND A CC · NO TWICE CANCELS', 128, 75, 7, 'center', '#000'); }
 }

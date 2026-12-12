@@ -39,6 +39,7 @@ function saveNow() {
 function sItem(k, label) {
   if (!k) return null; const snd = curSound(), d = defOf(snd, k); if (!d) return null;
   if (snd.ccn && snd.ccn[k]) label = snd.ccn[k];
+  { const m = /^l(\d)sph$/.exec(k); if (m && snd.p && Math.round(snd.p['l' + m[1] + 'wave']) === 6) label = 'SLEW'; }   // 11.9: SPH becomes SLEW with the RND waveform
   return { k, def: d, label, get: () => { if (S.selPend && S.selPend.k === k) return S.selPend.v; const L = lockStep(); return L && L.l && L.l[k] != null ? L.l[k] : snd.p[k]; }, set: v => setSoundVal(k, v) };
 }
 function tItem(k) {
@@ -114,11 +115,17 @@ function lockSteps() {
   }
   return null;
 }
+// 10.12.1: up to 80 different parameters can be locked in a pattern (a parameter counts once however many trigs lock it)
+const TRIG_KEYS = new Set();   // filled lazily: trig page values are per-trig data, not counted
+function lockedParams(P = pat()) { if (!TRIG_KEYS.size) [PJ.trig, PJ.midiTrig].forEach(g => g.flat().forEach(p => p && TRIG_KEYS.add(p.k))); const u = new Set(); P.tr.forEach((t, ti) => Object.values(t.s).forEach(st => st && st.l && Object.keys(st.l).forEach(k => { if (!TRIG_KEYS.has(k)) u.add(ti + ':' + k); }))); return u; }
+function lockRoom(t, k) { const u = lockedParams(); return u.has(t + ':' + k) || u.size < 80; }
+function paramNA(k) { { const m = /^tl(\d+)$/.exec(k); if (m) return kit().tr[+m[1]].m === 'midi'; }   // 12.6: track levels only for audio tracks
+  const s = curSound(); if (!s || s.m === 'midi' || !s.p) return false; const m = s.p.amode; return (k === 'ahold' && m === 1) || ((k === 'asus' || k === 'arel') && m === 0); }
 function lockStep() { const tr = curTrack(); if ((S.rec === 'grid' || S.rec === 'step') && S.heldTrigs.length) return tr.s[S.heldTrigs[0]] || null; return null; }
 function lockSet() { const L = lockStep(); return L && L.l ? new Set(Object.keys(L.l)) : null; }
 function setSoundVal(k, v) {
   const L = lockSteps(), tr = curTrack();
-  if (L) { L.forEach(i => { const s = tr.s[i]; s.l = s.l || {}; s.l[k] = v; }); S.edited = true; syncPattern(); return; }
+  if (L) { if (!lockRoom(S.trk, k)) return pop('MAX 80 LOCKED PARAMETERS'); L.forEach(i => { const s = tr.s[i]; s.l = s.l || {}; s.l[k] = v; }); S.edited = true; syncPattern(); return; }
   if (S.held.has('trk') && !isMidi()) {
     // CONTROL ALL (6.2.2): all audio tracks in the CONTROL ALL CONFIG
     if (!S.trkSnap) S.trkSnap = deep(kit().tr.map(s => s.p));
@@ -148,6 +155,7 @@ function encoderTurn(i, s, fast, func) {
   let it = (S.menu && S.menu.knobs ? S.menu.knobs() : pageItems())[i];
   if (!S.menu && func && i === 0 && S.grp === 'fltr' && S.sub.fltr === 0 && !isMidi()) { it = sItem('fdel'); func = false; fast = false; }   // 11.6: FUNC + knob A on FLTR page 1
   if (!it) return;
+  if (!S.menu && paramNA(it.k)) return pop(it.def.l + ': ' + (/^tl/.test(it.k) ? 'MIDI TRACK' : it.k === 'ahold' ? 'AHD MODE ONLY' : 'ADSR MODE ONLY'));
   const d = it.def; let v = it.get();
   if (!S.menu && d.f === 'dest' && !lockSteps()) {   // 11.9 DEST: preview while turning, [YES] confirms, [NO] reverts, FUNC snaps to sections
     if (!S.destPend || S.destPend.k !== it.k) S.destPend = { k: it.k, orig: v, it };
@@ -192,6 +200,7 @@ function applySel() { const p = S.selPend; if (!p) return; S.selPend = null; p.i
 function knobReset(i) { const it = (S.menu && S.menu.knobs ? S.menu.knobs() : pageItems())[i]; if (!it) return; const L = lockSteps(); if (L) { const tr = curTrack(); L.forEach(j => { if (tr.s[j] && tr.s[j].l) delete tr.s[j].l[it.k]; }); syncPattern(); } else it.set(it.def.def); pop(it.def.l + ' RESET'); }
 function dataTurn(s, fast) {
   wake();
+  if (S.naming && S.nameFin) return nameChar(s > 0 ? 1 : -1);
   if (S.menu) { if (S.menu.data) S.menu.data(s, fast); else if (S.menu.items) { S.menu.i = clamp(S.menu.i - s, 0, S.menu.items().length - 1); } dirty = true; return; }
   if (S.func) { openPresetLoad(); return; }
   if ((S.rec === 'grid' || S.rec === 'step') && S.heldTrigs.length && !isMidi()) { presetLockTurn(s); return; }
@@ -436,7 +445,7 @@ function trackNote(t) { return pat().tr[t].tp.note; }
 // ---------------------------------------------------------------- keys
 function keyDown(k) {
   wake(); S.held.add(k); dirty = true;
-  if (S.naming && S.nameFin) { if (k === 'yes') S.nameFin(true); else if (k === 'no') S.nameFin(false); else if (k === 'settings') nameRandom(); return; }
+  if (S.naming && S.nameFin) return nameKey(k);
   if (k === 'settings') S.setDownT = performance.now();
   // [SETTINGS] held for a second + [TRIG 1-3]: LED intensity, + [TRIG 9]: LED backlight (13.7.1-2)
   if (/^t\d+$/.test(k) && S.held.has('settings') && performance.now() - (S.setDownT || 0) > 600) {
@@ -448,6 +457,7 @@ function keyDown(k) {
   if (S.learn && k === 'no') { if (++S.learn.no >= 2) { S.learn = null; pop('MIDI LEARN CANCELLED'); } return; }   // A.2.5: [NO] twice
   if (S.destPend && (k === 'yes' || k === 'no') && !S.menu) { const d = S.destPend; S.destPend = null; if (k === 'no') d.it.set(d.orig); return pop(k === 'yes' ? 'DESTINATION SET' : 'DESTINATION REVERTED'); }
   if (S.selPend && k === 'yes' && !S.menu) return applySel();
+  if (S.held.has('tempo') && k === 'yes') { J.metro.on = J.metro.on ? 0 : 1; syncGlobals(); return pop('METRONOME ' + (J.metro.on ? 'ON' : 'OFF')); }
   if (S.menu && S.menu.key && S.menu.key(k, true) !== false) return;
   if (k === 'func') { S.func = true; return; }
   if (/^t\d+$/.test(k)) return trigDown(+k.slice(1));
@@ -469,7 +479,6 @@ function keyDown(k) {
   if (pk && k === 'yes') { S.pkUsed = true; return randomizePage(); } if (pk && k === 'no') { S.pkUsed = true; return reloadPage(); }
   if (S.held.has('preset') && S.perf && k === 'no') { engineSend({ t: 'reloadKit' }); S.perfKit = deep(pat().kit); return pop('KIT RELOADED'); }
   if (S.held.has('preset') && S.perf && k === 'yes') return openKitSave();
-  if (S.held.has('tempo') && k === 'yes') { J.metro.on = J.metro.on ? 0 : 1; syncGlobals(); return pop('METRONOME ' + (J.metro.on ? 'ON' : 'OFF')); }
   if (S.held.has('trk') && k === 'no' && !S.trkSnap && [...S.held].some(x => /^t\d+$/.test(x))) return reloadPreset(S.trk);   // [TRK]+[TRIG]+[NO]
   if (S.held.has('trk') && k === 'no' && S.trkSnap) { const K = kit(); S.trkSnap.forEach((p, t) => { K.tr[t].p = p; sendSound(t); }); S.trkSnap = null; return pop('CONTROL ALL REVERTED'); }
   if (S.knobDown && S.knobDown.dataset.e != null && k === 'no' && S.rec !== 'live') return knobReset(+S.knobDown.dataset.e);
@@ -505,7 +514,7 @@ function keyDown(k) {
       case 'tempo': return tapTempo();
       case 'pg_trig': return openQuantize(); case 'pg_syn': return openMachine(); case 'pg_fltr': return openSetup();
       case 'pg_amp': return openEuclid(); case 'pg_fx': S.grp = 'sfx'; return; case 'pg_mod': S.grp = 'mix'; return;
-      case 'kb': S.kbUsed = true; return openKbSetup(); case 'arp': { if (isMidi()) return pop('ARP: AUDIO TRACKS ONLY'); const a = curSound().arp; a.m = a.m ? 0 : (a.lastM || 2); if (a.m) a.lastM = a.m; sendSound(S.trk); return pop('ARP ' + (a.m ? 'ON' : 'OFF')); }
+      case 'kb': S.kbUsed = true; S.kbWas = S.kb; return openKbSetup(); case 'arp': { if (isMidi()) return pop('ARP: AUDIO TRACKS ONLY'); const a = curSound().arp; a.m = a.m ? 0 : (a.lastM || 2); if (a.m) a.lastM = a.m; sendSound(S.trk); return pop('ARP ' + (a.m ? 'ON' : 'OFF')); }
       case 'trk': { if (S.mute) { const dbl = performance.now() - (S.muteT || 0) < 400; if (dbl && S.mute === 'g') { S.mute = 'p'; S.lastMute = 'p'; } else S.mute = null; } else { S.mute = S.lastMute; } S.muteT = performance.now(); S.trkUsed = true; return; }
       case 'ptn': S.ptnUsed = true; return openBankSelect(); case 'song': return openSongEdit();
       case 'page': return openPageSetup();
@@ -562,6 +571,7 @@ function keyDown(k) {
 }
 function keyUp(k) {
   S.held.delete(k); dirty = true;
+  if (S.naming && S.nameFin) return nameKeyUp(k);
   if (S.menu && S.menu.key && S.menu.key(k, false) !== false) { if (k === 'func') { S.func = false; funcReleased(); } return; }
   if (k === 'func') { S.func = false; funcReleased(); if (S.mutePrep) { for (let t = 0; t < 16; t++) if (S.mutePrep >> t & 1) toggleMute(t, S.mute); S.mutePrep = 0; } return; }
   if (/^t\d+$/.test(k)) return trigUp(+k.slice(1));
@@ -570,7 +580,7 @@ function keyUp(k) {
     if (S.rec === 'live') { S.rec = 'grid'; engineSend({ t: 'rec', on: 0 }); } else { S.rec = S.rec ? null : 'grid'; if (!S.rec) engineSend({ t: 'rec', on: 0 }); }
     S.heldTrigs = [];
   }
-  if (k === 'kb' && S.kbWas && !S.kbUsed && !S.func) S.kb = false;
+  if (k === 'kb') { if (S.kbUsed) S.kb = S.kbWas; else if (S.kbWas && !S.func) S.kb = false; }   // [KEYBOARD] held for a combo keeps the previous mode
   if (k === 'trk') { S.trkSnap = null; applyTrackTranspose(); }
   if (k === 'ptn') {
     if (S.ptrPend != null) { pat().kit.ptr = S.ptrPend; S.ptrPend = null; syncPattern(); pop('PATTERN TRANSPOSE ' + pat().kit.ptr); }
@@ -607,6 +617,7 @@ function stepTrig(t, extra) {
 function lenFromMs(ms) { return lenIndexFor(ms / (60000 / curBpm() / 4) / 16); }
 function trigDown(i) {
   const now = performance.now();
+  if (S.held.has('kb')) S.kbUsed = true;
   if (S.held.has('trk')) {
     S.trkUsed = true;
     if ((J.pers.trkSel || 0) === 3 && !S.rec) { const n = trackNote(i); liveHeld[i] = { t: i, notes: [n] }; liveOn(i, n, 100); S.hit[i] = performance.now() + 120; return; }   // INVERTED
@@ -727,10 +738,10 @@ function onEvents(list) {
     const [ty, a, b, c, d] = e;
     switch (ty) {
       case 0: S.tpos[a] = b; if (S.rec === 'live' && S.held.has('no') && S.playing) liveErase(a, b); if (a === S.trk && S.rec && S.playing && J.pers.follow !== 0 && !S.heldTrigs.length && !S.held.has('page')) { const pg = b >> 4; if (pg !== S.stepPage && J.pers.follow) S.stepPage = pg; } break;
-      case 1: S.mpos = a; break;
+      case 1: if (a !== S.mpos) S.rowSteps = (S.rowSteps || 0) + 1; S.mpos = a; break;
       case 2: S.hit[a] = performance.now() + 110; break;
       case 3: if (a !== J.cur) setCur(a); S.queued = b; if (c >= 0) S.chainPos = c; break;
-      case 4: S.songRow = b; S.songRep = c; break;
+      case 4: if (b !== S.songRow || c !== S.songRep) S.rowSteps = 0; S.songRow = b; S.songRep = c; break;
       case 5: S.playing = false; pop('SONG END'); break;
       case 6: if (S.rec === 'live') { recordNote(a, b, c, d, e[5]); syncPattern(); } break;
       case 7: if (S.rec === 'live') recordOff(a, b, c, d); break;
@@ -756,6 +767,34 @@ function liveErase(t, step) {
   if (ch) syncPattern();
 }
 // naming screen: [SETTINGS] creates a random name (6.5)
+// NAMING SCREEN (6.5): [LEFT]/[RIGHT] cursor, [UP]/[DOWN] or LEVEL/DATA select the character, [FUNC]+[NO] erases,
+// [FUNC]+[YES] inserts a space, [SETTINGS] makes a random name; hold [FUNC] for the pop-up of all characters, pick with
+// the arrows and release [FUNC] to insert; [FUNC]+[RECORD]/[STOP]/[PLAY] copy / paste / clear the name
+const NAME_CH = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!?#&+=/()*%@<>:';
+function nameState() { const inp = $('#nameInp'); return { inp, v: inp.value.toUpperCase(), c: inp.selectionStart ?? inp.value.length }; }
+function nameSet(v, c) { const inp = $('#nameInp'); inp.value = v.slice(0, 15); c = clamp(c, 0, inp.value.length); inp.setSelectionRange(c, Math.min(c + 1, inp.value.length)); }
+function nameChar(d) { const { v, c } = nameState(); const ch = v[c] || ' '; let j = NAME_CH.indexOf(ch); if (j < 0) j = 0; const n = NAME_CH[(j + d + NAME_CH.length) % NAME_CH.length]; nameSet(v.slice(0, c) + n + v.slice(c + 1), c); }
+function namePopDraw() {
+  const el = $('#namePop'); if (!el) return; el.classList.toggle('on', !!S.namePop);
+  if (S.namePop) el.innerHTML = [...NAME_CH].map((ch, i) => `<span class="${i === S.namePop.i ? 'hl' : ''}">${ch === ' ' ? '␣' : ch.replace('<', '&lt;').replace('>', '&gt;')}</span>`).join('');
+}
+function nameKey(k) {
+  const { v, c } = nameState();
+  if (k === 'func') { S.func = true; S.namePop = { i: Math.max(0, NAME_CH.indexOf(v[c] || 'A')), moved: false, combo: false }; namePopDraw(); return; }
+  if (S.func && S.namePop && ['up', 'down', 'left', 'right'].includes(k)) { const P = S.namePop; P.moved = true; P.i = (P.i + { left: -1, right: 1, up: -10, down: 10 }[k] + NAME_CH.length) % NAME_CH.length; namePopDraw(); return; }
+  if (S.func && k === 'no') { if (S.namePop) S.namePop.combo = true; const at = c > 0 ? c - 1 : 0; nameSet(v.slice(0, at) + v.slice(at + 1), at); return; }
+  if (S.func && k === 'yes') { if (S.namePop) S.namePop.combo = true; nameSet(v.slice(0, c) + ' ' + v.slice(c), c + 1); return; }
+  if (S.func && (k === 'rec' || k === 'stop' || k === 'play')) { if (S.namePop) S.namePop.combo = true; if (k === 'rec') { S.clip = S.clip || {}; S.clip.name = v; pop('NAME COPIED'); } else if (k === 'stop' && S.clip && S.clip.name != null) nameSet(S.clip.name, S.clip.name.length); else if (k === 'play') nameSet('', 0); return; }
+  if (k === 'yes') return S.nameFin(true);
+  if (k === 'no') return S.nameFin(false);
+  if (k === 'settings') { nameRandom(); return; }
+  if (k === 'left' || k === 'right') { const n = clamp(c + (k === 'left' ? -1 : 1), 0, Math.min(14, v.length)); if (n >= v.length && k === 'right') nameSet(v + ' ', n); else nameSet(v, n); return; }
+  if (k === 'up' || k === 'down') { nameChar(k === 'up' ? 1 : -1); return; }
+}
+function nameKeyUp(k) {
+  if (k !== 'func') return; S.func = false; const P = S.namePop; S.namePop = null; namePopDraw();
+  if (P && P.moved && !P.combo) { const { v, c } = nameState(); nameSet(v.slice(0, c) + NAME_CH[P.i] + v.slice(c + 1), c + 1); }
+}
 function nameRandom() {
   const A = ['DARK', 'SOFT', 'COLD', 'WARM', 'DEEP', 'NEON', 'IRON', 'GLASS', 'DUST', 'VELVET', 'LUNAR', 'ACID', 'HOLLOW', 'SILVER'], B = ['BELL', 'PAD', 'BASS', 'KEYS', 'WAVE', 'PULSE', 'DRIFT', 'SWARM', 'TONE', 'LEAD', 'HAZE', 'BLOOM', 'ECHO', 'RIDGE'];
   const inp = $('#nameInp'); if (inp) inp.value = A[Math.random() * A.length | 0] + ' ' + B[Math.random() * B.length | 0];

@@ -106,6 +106,24 @@ res.audit4 = await page.evaluate(() => {
   return r;
 });
 await page.waitForTimeout(200); res.audit4.saverDim = await page.evaluate(() => { const d = TP.S.saver === 'dim'; TP.keyDown('stop'); TP.keyUp('stop'); return d && !TP.S.saver; }); res.audit4.allPass = res.audit4.allPass && res.audit4.saverDim;
+// fifth manual pass: naming keys, metronome combo, KEYBOARD combo, 80-lock limit, AMP mode params, SLEW label, project slots, mod slot confirm, FM algorithm, song header
+res.audit5 = await page.evaluate(() => {
+  const r = {}, J = TP.J, S = TP.S, T = f => { try { return f(); } catch (e) { return 'ERR ' + e.message; } }, K = k => { TP.keyDown(k); TP.keyUp(k); };
+  const reset = () => { S.menu = null; S.menuStack = []; S.held.clear(); S.func = false; S.mute = null; S.rec = null; S.kb = false; S.heldTrigs = []; };
+  reset();
+  r.naming = T(() => { let got = null; nameInput('T', 'AB', v => got = v); const inp = document.querySelector('#nameInp'); inp.setSelectionRange(2, 2); K('right'); K('up'); TP.keyDown('func'); K('yes'); TP.keyUp('func'); K('yes'); return got === 'ABA' || got === 'AB A' ? true : got; });
+  reset();
+  r.metroCombo = T(() => { const m0 = J.metro.on; TP.keyDown('tempo'); K('yes'); TP.keyUp('tempo'); const ok = J.metro.on !== m0; reset(); TP.keyDown('tempo'); K('yes'); TP.keyUp('tempo'); reset(); return ok; });
+  r.kbCombo = T(() => { S.rec = 'step'; S.stepPos = 0; S.kb = false; TP.keyDown('kb'); K('t9'); TP.keyUp('kb'); const ok = S.kb === false && !!TP.pat().tr[S.trk].s[0]; delete TP.pat().tr[S.trk].s[0]; reset(); return ok; });
+  r.lockLimit = T(() => { const P = TP.pat(), keep = P.tr.map(t => t.s); const keys = Array.from({ length: 90 }, (_, i) => 'zz' + i); P.tr[0].s = { 0: { y: 1, l: {} } }; keys.slice(0, 80).forEach(k => P.tr[0].s[0].l[k] = 1); const full = lockedParams().size >= 80 && !lockRoom(0, keys[85]) && lockRoom(0, keys[3]); P.tr.forEach((t, i) => t.s = keep[i]); return full; });
+  r.ampMode = T(() => { const p = TP.curSound().p, m0 = p.amode; p.amode = 0; const a = paramNA('asus') && !paramNA('ahold'); p.amode = 1; const b = paramNA('ahold') && !paramNA('arel'); p.amode = m0; return a && b; });
+  r.slewLabel = T(() => { const p = TP.curSound().p, w0 = p.l1wave; p.l1wave = 6; const a = sItem('l1sph').label === 'SLEW'; p.l1wave = w0; return a; });
+  r.projSlots = T(() => projSlots().length === 128 && projSlots().includes(null));
+  r.modConfirm = T(() => { modSlots('kt', 'KEY TRACKING'); const m = S.menu, a = TP.curSound().su.kt; const before = JSON.stringify(a[0]); m.knobs()[0].set(3); const pendOk = JSON.stringify(a[0]) === before; K('yes'); const set = JSON.stringify(a[0]) !== before; a[0] = ['', 0]; reset(); return pendOk && set; });
+  r.algoDraw = T(() => { for (let i = 0; i < 8; i++) drawAlgo(i, 60, 34, 136, 98); return true; });
+  r.allPass = Object.values(r).every(x => x === true);
+  return r;
+});
 // every SETTINGS sub-menu opens and every item can be changed without errors
 for (let i = 0; i < 9; i++) {
   await key('settings'); for (let d = 0; d < i; d++) await key('down', 10); await key('yes');
@@ -162,4 +180,4 @@ await page.evaluate(() => TP.openGrid()); await page.waitForTimeout(200); await 
 console.log(JSON.stringify(res, null, 1));
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].slice(0, 30).join('\n') : 'no errors');
 await browser.close(); srv.close();
-process.exit(errors.length || !res.audit.allPass || !res.audit4.allPass || !res.manualOnDoubleTap || !res.skinsOnLongPress || !res.skinWhite || !res.afterChaos.playing ? 1 : 0);
+process.exit(errors.length || !res.audit.allPass || !res.audit4.allPass || !res.audit5.allPass || !res.manualOnDoubleTap || !res.skinsOnLongPress || !res.skinWhite || !res.afterChaos.playing ? 1 : 0);

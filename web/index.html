@@ -93,6 +93,8 @@ button,input{font:inherit;color:inherit}
 #audioHint.on{display:block}
 #nameBox{position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:40;background:#1b1c20;border:1px solid #3a3d44;border-radius:12px;padding:14px;display:none;box-shadow:0 20px 50px #000c;min-width:300px}
 #nameBox.on{display:block}#nameBox input{width:100%;background:#000;border:1px solid #444;border-radius:6px;color:#fff;padding:8px;font:600 18px 'IBM Plex Mono',monospace;text-transform:uppercase;margin:8px 0}
+#namePop{display:none;grid-template-columns:repeat(10,1fr);gap:2px;margin:6px 0;font:600 13px 'IBM Plex Mono',monospace}#namePop.on{display:grid}#namePop span{text-align:center;padding:3px 0;border:1px solid #333;border-radius:3px;color:#ccc}#namePop span.hl{background:#fff;color:#000}
+#nameHelp{font:500 9px 'IBM Plex Mono',monospace;color:#7fd8c8;margin:2px 0 8px}
 #nameBox button{background:#26282d;border:1px solid #3a3d44;border-radius:7px;padding:6px 14px;cursor:pointer;margin-right:6px}
 
 /* splash (boot screen) */
@@ -127,7 +129,7 @@ button,input{font:inherit;color:inherit}
 <div class="name">TETRAPHON</div><div class="sub">FM · WAVETONE · SWARMER · 16 TRACKS</div><div class="bar"><i></i></div></div>
 <div class="gpop" id="skinPop"><section class="board" role="dialog" aria-label="Skin"><div class="bh"><h2>Скин панели</h2><span class="sp"></span><button id="skClose" aria-label="Закрыть">✕</button></div><div class="skins" id="skins"></div></section></div>
 <div id="audioHint">Нажмите, чтобы включить звук</div>
-<div id="nameBox"><div id="nameTitle">NAME</div><input id="nameInp" maxlength="15" spellcheck="false" autocomplete="off"><button id="nameOk">YES</button><button id="nameNo">NO</button></div>
+<div id="nameBox"><div id="nameTitle">NAME</div><input id="nameInp" maxlength="15" spellcheck="false" autocomplete="off"><div id="namePop"></div><div id="nameHelp">◀▶ CURSOR · ▲▼/DATA CHAR · FUNC+NO ERASE · FUNC+YES SPACE · HOLD FUNC: ALL CHARS · SETTINGS: RANDOM</div><button id="nameOk">YES</button><button id="nameNo">NO</button></div>
 
 <div class="gpop" id="gpop"><section class="board"><div class="bh"><h2>Обзор паттерна</h2><span class="sp"></span><span style="color:#888;font-size:13px">клик — нотный триг, Shift+клик — лок-триг</span><button id="gClose" aria-label="Закрыть">✕</button></div><div class="gscroll"><div id="grid"></div></div></section></div>
 
