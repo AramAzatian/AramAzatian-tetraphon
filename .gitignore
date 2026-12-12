@@ -1,0 +1,13 @@
+build/
+build-*/
+juce/JUCE/
+juce/build-mac/
+juce/build-ios/
+juce/build-win/
+win/Output/
+web/tetraphon.wasm
+web/tetraphon.js
+out/
+node_modules/
+*.wav
+.DS_Store
