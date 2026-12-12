@@ -1,0 +1,31 @@
+name: macOS build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Standalone + AU + VST3 and the installer package
+        run: PKG=1 ./juce/build-mac.sh
+      - name: Engine tests
+        run: |
+          cmake -S . -B build-core -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-core --parallel
+          ./build-core/tptest test
+      - name: Collect
+        run: |
+          A=juce/build-mac/Tetraphon_artefacts/Release
+          mkdir -p out
+          cp juce/build-mac/Tetraphon.pkg out/
+          ditto -c -k --keepParent "$A/Standalone/Tetraphon.app" out/Tetraphon-app.zip
+          ditto -c -k --keepParent "$A/AU/Tetraphon.component" out/Tetraphon-AU.zip
+          ditto -c -k --keepParent "$A/VST3/Tetraphon.vst3" out/Tetraphon-VST3.zip
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tetraphon-macOS
+          path: out/
